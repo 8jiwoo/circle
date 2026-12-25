@@ -12,7 +12,8 @@ jobs:
     steps:
       - name: Check in with Supabase
         # the publishable key is the same public one in config.js
-        run: curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
+        run: |
+          curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
         env:
           URL: https://bigsdmfylnkyytqrdvyb.supabase.co
           KEY: sb_publishable_AcvUJQUBNiSKro9vo-dMKQ_o-to0v4L
