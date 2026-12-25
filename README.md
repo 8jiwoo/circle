@@ -35,7 +35,9 @@ Open http://localhost:8080. Without sync it runs in **local mode** (data stays o
 
 > Nobody makes an account: each phone signs in anonymously in the background. A phone can only read or change a circle after joining it with the circle's 6-character code, so the public key alone can't read anyone's data. Keep circle codes among friends.
 >
-> Changes made without signal are kept on the phone and sent when it's back online. Joining a circle you were already in (a new phone, or Safari vs the Home Screen app) lets you pick your name to get your profile back.
+> Changes made without signal are kept on the phone and sent when it's back online. Joining a circle you were already in (a new phone, or Safari vs the Home Screen app) lets you pick your name and enter your **profile code** (Settings) to get your profile back; nobody else can take it over.
+>
+> Whoever made a circle can remove people (on their profile page) and change the invite code (Settings), so a leaked code can be shut off.
 
 ## Put it on your iPhone
 

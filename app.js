@@ -121,11 +121,26 @@ function getSb() {
     return (sb = c);
   })().catch(e => { sbReady = null; throw e; });
 }
-// joins this phone to a circle on the server; false if there's no circle with that code
+// joins this phone to a circle on the server; returns the circle's id, or null (no such code, or removed)
 async function joinRemote(code, create) {
   const { data, error } = await (await getSb()).rpc('join_circle', { code, make: create });
   if (error) throw error;
-  return data === true;
+  return data;
+}
+const cur = () => circles.find(c => c.code === group) || {}; // { code (circle id), me, name, invite, owner, profileCode }
+// invite code (the owner can change it), whether you made this circle, and your profile code
+async function refreshInfo() {
+  const c = circles.find(x => x.code === group);
+  if (!cloud || !c) return;
+  try {
+    const s = await getSb();
+    const [{ data: ci }, { data: own }, { data: pc }] = await Promise.all([
+      s.from('circles').select('code').eq('grp', group).maybeSingle(),
+      s.rpc('is_owner', { g: group }),
+      s.from('profile_codes').select('code').eq('grp', group).maybeSingle()]);
+    Object.assign(c, { invite: ci?.code || c.invite, owner: typeof own === 'boolean' ? own : c.owner, profileCode: pc?.code || c.profileCode || '' });
+    saveCircles();
+  } catch (e) { console.warn(e); }
 }
 
 // ---------- 3. changes made offline wait here until they reach the server ----------
@@ -141,10 +156,9 @@ async function flush() {
   if (!pending.length) { outbox.set({}); return true; }
   try {
     const { error } = await (await getSb()).from('items').upsert(pending);
-    if (error && error.code === '42501') { // the server refuses these rows (e.g. a circle you left): drop them so the queue never jams
-      console.warn('dropping refused changes', error); outbox.set({}); return true;
-    }
-    if (error) throw error;
+    if (error && error.code === '42501') { // one of these was refused (a circle you left, someone else's profile): send one by one, drop only those
+      for (const r of pending) { const { error: e } = await sb.from('items').upsert(r); if (e && e.code !== '42501') throw e; if (e) console.warn('dropped refused change', r.id, e); }
+    } else if (error) throw error;
   } catch (e) { console.warn(e); return false; }
   const now = outbox.get(); // keep anything changed again while sending
   pending.forEach(r => { if (now[r.id]?.updated_at === r.updated_at) delete now[r.id]; });
@@ -159,11 +173,12 @@ async function load() {
   (await idb.all(group)).forEach(i => items.set(i.id, i));
   if (cloud && circles.some(c => c.code === group)) {
     try {
-      await joinRemote(group, false); // re-links this phone if its sign-in was reset
+      if (!(await joinRemote(group, false))) return dropCircle('You’re no longer in this circle'); // removed by the owner
       await flush();
       const { data, error } = await (await getSb()).from('items').select('*').eq('grp', group);
       if (error) throw error;
       items.clear(); data.forEach(i => items.set(i.id, i)); idb.put(data);
+      await refreshInfo();
     } catch (e) { toast('Offline — showing saved data'); console.warn(e); }
     // anything not sent yet still shows, and goes up next time
     Object.values(outbox.get()).filter(r => r.grp === group).forEach(r => items.set(r.id, r));
@@ -498,7 +513,8 @@ function personView(id) {
     <div class="h2">This Week</div>
     <div class="week">${days.map(d => { const s = slotsOf(id, d); return `<div class="wk ${s.length ? 'on' : ''}"><small>${fmt(d, { weekday: 'narrow' })}</small><b>${parse(d).getDate()}</b><span>${s.length ? (isAllDay(s) ? 'All day' : fmtMin(s[0][0]).replace(':00', '')) : '–'}</span></div>`; }).join('')}</div>
     <div class="h2">Wishlist</div>
-    ${ws.length ? wishGroups(ws) + `<p class="foot">${esc(firstName(f.name))} can’t see which items are claimed.</p>` : empty('gift', 'No Items', `${esc(firstName(f.name))} hasn’t added anything yet.`)}`;
+    ${ws.length ? wishGroups(ws) + `<p class="foot">${esc(firstName(f.name))} can’t see which items are claimed.</p>` : empty('gift', 'No Items', `${esc(firstName(f.name))} hasn’t added anything yet.`)}
+    ${cloud && cur().owner && id !== me && items.get(id)?.kind === 'member' ? `<div class="list inset gap"><button class="row danger" data-act="removeMember" data-id="${esc(id)}">Remove from ${esc(circleName())}</button></div>` : ''}`;
 }
 
 function hangoutsView() {
@@ -606,9 +622,11 @@ function settingsView() {
     <div class="sec-h">${esc(circleName())}</div>
     <div class="list inset">
       <button class="row" data-act="renameCircle"><div class="grow">Name</div><span class="val">${esc(circleName())}</span>${CHEV}</button>
-      <div class="row"><div class="grow">Invite Code</div><span class="code">${esc(group)}</span></div>
-      ${tintRow('share', 'Invite Friends…')}
+      <div class="row"><div class="grow">Invite Code</div><span class="code">${esc(cur().invite || group)}</span></div>
+      ${tintRow('share', 'Invite Friends…')}${cloud && cur().owner ? tintRow('changeCode', 'Change Invite Code…') : ''}
     </div>
+    ${cloud && cur().profileCode ? `<div class="list inset gap"><div class="row"><div class="grow">Your Profile Code</div><span class="code">${esc(cur().profileCode)}</span></div></div>
+    <p class="foot">Keep this private. You’ll need it to get your profile back on a new phone, or after adding Circle to your Home Screen.</p>` : ''}
     <p class="foot">${cloud ? 'Synced with your circles.' : 'Data is stored on this device only. Add Supabase keys in config.js to sync with friends.'}</p>
     <div class="list inset gap"><button class="row danger" data-act="leave">Leave ${esc(circleName())}</button></div>`;
 }
@@ -702,7 +720,7 @@ function whoAreYou(ms) {
   return new Promise(resolve => {
     openSheet({
       title: 'Join Circle', hideDone: true,
-      body: `<p class="lead">Been in this circle before, on another phone or in Safari? Tap your name to keep your profile, wishlist and plans.</p>
+      body: `<p class="lead">Been in this circle before, on another phone or in Safari? Tap your name and enter your profile code to keep your profile, wishlist and plans. Lost it? Join as new and ask the person who made the circle to remove your old profile.</p>
         <div class="list people">${ms.sort((a, b) => a.name.localeCompare(b.name)).map(m => `<button type="button" class="row" data-act="pickMe" data-id="${m.id}">${avatar(m)}<div class="grow">${esc(m.name)}</div>${CHEV}</button>`).join('')}</div>
         <div class="list">${tintRow('pickMe', 'I’m New Here', 'data-id=""')}</div>`,
     });
@@ -904,6 +922,14 @@ async function chatApply() {
 
 // ---------- circles ----------
 const makeCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+// forget the current circle on this phone (left it, or was removed), then show another or start over
+async function dropCircle(msg) {
+  if (msg) toast(msg);
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  circles = circles.filter(c => c.code !== group); saveCircles();
+  if (circles.length) { await switchCircle(circles[0].code); showTab('home', true); }
+  else { localStorage.removeItem('circle:current'); location.href = location.pathname; }
+}
 async function switchCircle(code) {
   if (channel) { sb.removeChannel(channel); channel = null; }
   group = code; me = circles.find(c => c.code === code).me;
@@ -911,10 +937,11 @@ async function switchCircle(code) {
   await load(); subscribe(); back(); render();
 }
 async function enterCircle(code, isNew, name) {
-  if (circles.some(c => c.code === code)) { await switchCircle(code); return true; }
+  if (circles.some(c => c.code === code || c.invite === code)) { await switchCircle(circles.find(c => c.code === code || c.invite === code).code); return true; }
   if (cloud) {
-    try { if (!(await joinRemote(code, isNew))) { toast('No circle with that code'); return false; } }
+    try { code = await joinRemote(code, isNew); if (!code) { toast('No circle with that code'); return false; } }
     catch (e) { console.warn(e); toast('Couldn’t reach Circle. Check your connection.'); return false; }
+    if (circles.some(c => c.code === code)) { await switchCircle(code); return true; }
   }
   const prev = group;
   group = code; await load();
@@ -923,6 +950,13 @@ async function enterCircle(code, isNew, name) {
   // already in this circle on another phone, or in Safari before adding to the Home Screen? pick yourself instead of appearing twice
   const pick = isNew || !all('member').length ? null : await whoAreYou(all('member'));
   if (pick === undefined) { await restore(); return false; }
+  if (pick && cloud) { // prove it's you: the profile code is in Settings on your other phone (or in Safari)
+    const pc = prompt(`Enter ${firstName(items.get(pick).data.name)}’s profile code. It’s in Settings → ${circleName()} on the phone you used before.`);
+    if (!pc) { await restore(); return false; }
+    let ok = false;
+    try { ok = (await (await getSb()).rpc('claim_profile', { g: code, member_id: pick, profile_code: pc })).data === true; } catch (e) { console.warn(e); }
+    if (!ok) { await restore(); toast('That profile code doesn’t match'); return false; }
+  }
   if (channel) { sb.removeChannel(channel); channel = null; }
   me = pick || uid();
   circles.push({ code, me, name: isNew ? name : items.get('circle:' + code)?.data.name }); saveCircles();
@@ -934,6 +968,7 @@ async function enterCircle(code, isNew, name) {
   }
   await put('member', me, { ...(pick ? items.get(pick).data : {}), ...profile });
   if (isNew) await put('circle', 'circle:' + code, { name });
+  await refreshInfo();
   subscribe(); back(); render();
   return true;
 }
@@ -1041,9 +1076,10 @@ function toast(msg) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400);
 }
 async function share() {
-  const url = `${location.origin}${location.pathname}?join=${group}`, text = `Join “${circleName()}” on Circle. Code: ${group}`;
+  const code = cur().invite || group;
+  const url = `${location.origin}${location.pathname}?join=${code}`, text = `Join “${circleName()}” on Circle. Code: ${code}`;
   if (navigator.share) { try { await navigator.share({ title: 'Circle', text, url }); } catch { /* cancelled */ } return; }
-  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Invite Link Copied'); } catch { toast(`Your code is ${group}`); }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Invite Link Copied'); } catch { toast(`Your code is ${code}`); }
 }
 
 // ---------- photo albums ----------
@@ -1283,9 +1319,22 @@ const actions = {
   leave: async () => {
     if (!confirm(`Leave ${circleName()} on this device? You can rejoin with the invite code.`)) return;
     if (cloud) { try { await (await getSb()).from('joins').delete().eq('grp', group); } catch (e) { console.warn(e); } }
-    circles = circles.filter(c => c.code !== group); saveCircles();
-    if (circles.length) { await switchCircle(circles[0].code); showTab('home', true); }
-    else { localStorage.removeItem('circle:current'); location.href = location.pathname; }
+    await dropCircle();
+  },
+  removeMember: async d => {
+    const name = member(d.id).name;
+    if (!confirm(`Remove ${name} from ${circleName()}? They lose access on all their phones and can’t rejoin with the code. Their old plans and photos stay.`)) return;
+    let ok = false;
+    try { ok = (await (await getSb()).rpc('remove_member', { g: group, member_id: d.id })).data === true; } catch (e) { console.warn(e); }
+    if (!ok) return toast('Couldn’t remove. Check your connection.');
+    back(); await load(); render(); toast(`${firstName(name)} Removed`);
+  },
+  changeCode: async () => {
+    if (!confirm('Change the invite code? The old code and invite links stop working. Nobody already in the circle is removed.')) return;
+    let code = null;
+    try { code = (await (await getSb()).rpc('change_code', { g: group })).data; } catch (e) { console.warn(e); }
+    if (!code) return toast('Couldn’t change the code. Check your connection.');
+    Object.assign(cur(), { invite: code }); saveCircles(); render(); toast(`New Code: ${code}`);
   },
 };
 function moveMonth(n) { cal = new Date(cal.getFullYear(), cal.getMonth() + n, 1); calAnim = n > 0 ? 'next' : 'prev'; render(); }
