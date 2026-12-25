@@ -65,6 +65,10 @@ create or replace function is_owner(g text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from circles where grp = g and owner = auth.uid())
 $$;
+create or replace function my_member(g text) returns text
+language sql stable security definer set search_path = public as $$
+  select member from seats where grp = g and uid = auth.uid()
+$$;
 create or replace function rand_code(n int) returns text
 language sql volatile set search_path = public as $$
   select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + get_byte(extensions.gen_random_bytes(1), 0) % 32, 1), '')
@@ -155,9 +159,9 @@ drop trigger if exists guard_member on items;
 create trigger guard_member before insert or update on items for each row execute function guard_member();
 
 revoke all on function rand_code(int), guard_member() from public, anon, authenticated;
-revoke all on function is_member(text), is_owner(text), join_circle(text, boolean), claim_profile(text, text, text),
+revoke all on function is_member(text), is_owner(text), my_member(text), join_circle(text, boolean), claim_profile(text, text, text),
   remove_member(text, text), change_code(text) from public, anon;
-grant execute on function is_member(text), is_owner(text), join_circle(text, boolean), claim_profile(text, text, text),
+grant execute on function is_member(text), is_owner(text), my_member(text), join_circle(text, boolean), claim_profile(text, text, text),
   remove_member(text, text), change_code(text) to authenticated;
 
 -- the Data API only sees what it's granted; the rules below still decide which rows
@@ -191,7 +195,7 @@ drop policy if exists "members see code" on circles;
 create policy "members see code" on circles for select to authenticated using (is_member(grp));
 drop policy if exists "own profile code" on profile_codes;
 create policy "own profile code" on profile_codes for select to authenticated
-  using (exists (select 1 from seats s where s.grp = profile_codes.grp and s.member = profile_codes.member and s.uid = auth.uid()));
+  using (member = my_member(grp));
 
 do $$ begin
   alter publication supabase_realtime add table items;
