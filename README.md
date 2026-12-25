@@ -5,12 +5,16 @@ Built as an installable web app (PWA) with an iOS look — SF font, inset groupe
 
 ## Features
 
-- **Home** — next hangout, "are you free today?" toggle, who's free, best upcoming days, birthdays.
-- **Calendar** — month view shaded by how many friends are free; tap a day to set your status and see everyone's. Swipe to change months.
-- **Wishlists** — your list plus each friend's. Tap **I'll get it** to secretly claim a gift; the owner never sees claims.
-- **Hangouts** — create plans with emoji, date, time and place; RSVP Going / Maybe / Can't.
-- **Invite** — 6-letter circle code or a share link (`?join=CODE`).
-- Works offline with the last-synced data; live updates between friends when sync is on.
+- **Circles**: be in several friend groups and switch from the title on Home. Home shows everyone in the circle, with a green dot on whoever is free today.
+- **Profile**: photo, name and birthday, shared across all your circles.
+- **Availability**: set a usual week, override single days, or just type it, e.g. *"im free on saturday, i have school from 7 to 5 on weekdays"*. The assistant runs entirely on your phone (no AI service, no cost), shows what it understood and only saves when you tap **Add to Calendar**.
+- **Suggested plans**: when friends' free times overlap, Circle suggests coffee, brunch, lunch, dinner, a movie night and so on.
+- **Calendar**: a full month with holidays (Christmas, Pepero Day, White Day…), birthdays, plans and who's free; tap a day for a timeline of everyone's free hours.
+- **Plans**: RSVP, plus a step-by-step itinerary (meet here at 17:30, then the café, then dinner) with Apple Maps directions between stops.
+- **Albums**: every plan gets a shared photo album; you can also make your own. Tap a photo to view it full screen, share it or save it.
+- **Wishlists**: sorted by occasion (birthday, Christmas, Secret Santa, Valentine's…). Friends can secretly claim gifts. **Secret Santa** draws names for you.
+- **Settings**: Automatic, Light or Dark appearance; manage circles and invite codes.
+- Works offline; live updates between friends when sync is on.
 
 ## Run locally
 
@@ -25,7 +29,7 @@ Open http://localhost:8080. Without sync it runs in **local mode** (data stays o
 ## Turn on sync (so friends share data)
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. SQL Editor → paste and run [`supabase.sql`](supabase.sql).
+2. SQL Editor → paste and run [`supabase.sql`](supabase.sql). It also creates the `photos` storage bucket for albums.
 3. Project Settings → API → copy the **Project URL** and **anon public** key into [`config.js`](config.js).
 
 > There are no accounts: anyone with your site and a circle code can join that circle. Good for friends, not for strangers.
@@ -43,6 +47,7 @@ Open http://localhost:8080. Without sync it runs in **local mode** (data stays o
 | `index.html` | App shell |
 | `style.css` | iOS design system and animations |
 | `app.js` | Data store, views, gestures |
+| `nlp.js` | Free on-device availability parser (`node --test nlp.test.mjs`) |
 | `config.js` | Supabase keys (optional) |
 | `sw.js` | Offline cache |
 | `supabase.sql` | Database table |

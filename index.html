@@ -7,8 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Circle">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F2F7">
+<script>/* set the theme before first paint so there's no flash */
+  (function () { var t = localStorage.getItem('circle:theme') || 'system';
+    document.documentElement.dataset.theme = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; })();</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -19,9 +21,10 @@
 <div id="app">
   <section class="page" id="home"></section>
   <section class="page" id="calendar" hidden></section>
-  <section class="page" id="wishlists" hidden></section>
   <section class="page" id="hangouts" hidden></section>
-  <section class="page detail" id="detail" aria-label="Friend's wishlist"></section>
+  <section class="page" id="albums" hidden></section>
+  <section class="page" id="wishlists" hidden></section>
+  <section class="page detail" id="detail" aria-label="Details"></section>
   <nav class="tabbar" aria-label="Tabs"></nav>
 </div>
 
@@ -37,6 +40,7 @@
   <div class="sheet-body" id="sheet-body"></div>
 </form>
 
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="Photo"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>
 </body>
