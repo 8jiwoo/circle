@@ -25,7 +25,7 @@
 html, body { height: 100%; }
 body {
   font: 16px/21px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Helvetica Neue", sans-serif;
-  letter-spacing: -.31px; color: var(--label); background: #000; overflow: hidden;
+  letter-spacing: -.31px; color: var(--label); background: #000; overflow: hidden; overflow: clip;
   -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 input, textarea { -webkit-user-select: text; user-select: text; }
@@ -41,7 +41,7 @@ svg { flex: none; }
 
 /* ---------- shell ---------- */
 #app {
-  position: fixed; inset: 0; background: var(--bg); overflow: hidden; transform-origin: 50% 0;
+  position: fixed; inset: 0; background: var(--bg); overflow: hidden; overflow: clip; transform-origin: 50% 0; /* clip: hidden still lets focus/trackpad scroll it sideways */
   transition: transform .5s var(--ease), border-radius .5s var(--ease);
 }
 .sheet-open #app { transform: translateY(calc(var(--top) + 10px)) scale(.92); border-radius: 16px; }
@@ -50,9 +50,9 @@ svg { flex: none; }
 .page::after { content: ""; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s var(--ease); }
 .pushed .page:not([hidden]):not(.detail) { transform: translateX(-30%); }
 .pushed .page:not([hidden]):not(.detail)::after { opacity: .12; }
-.detail { z-index: 4; background: var(--bg); transform: translateX(100%); box-shadow: 0 0 24px rgba(0,0,0,.12); }
+.detail { z-index: 4; background: var(--bg); transform: translateX(100%); box-shadow: 0 0 24px rgba(0,0,0,.12); visibility: hidden; transition: transform .5s var(--ease), visibility 0s .5s; }
 .detail::after { display: none; }
-.pushed .detail { transform: none; }
+.pushed .detail { transform: none; visibility: visible; transition: transform .5s var(--ease); }
 
 /* nav bar: transparent, content softly fades under it (iOS 26 scroll-edge effect) */
 .nav {
