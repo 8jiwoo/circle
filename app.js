@@ -156,8 +156,13 @@ const rsvps = eid => all('rsvp').filter(r => r.event === eid);
 const wishes = owner => all('wish').filter(w => w.owner === owner).sort((a, b) => (a.created || '').localeCompare(b.created || ''));
 const stopsOf = eid => all('stop').filter(s => s.event === eid).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.created || '').localeCompare(b.created || ''));
 // Apple Maps links are free and open the Maps app on iPhone
-const mapsUrl = q => `https://maps.apple.com/?q=${encodeURIComponent(q)}`;
-const dirUrl = (a, b) => `https://maps.apple.com/?saddr=${encodeURIComponent(a)}&daddr=${encodeURIComponent(b)}&dirflg=r`;
+// Apple Maps: on iPhone/iPad the maps:// scheme opens the Maps app directly (no Safari bounce); elsewhere the web link.
+// Leaving out the travel mode lets Maps use the person's usual one (walk, drive, transit).
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const MAPS = IOS ? 'maps://' : 'https://maps.apple.com/';
+const mapsUrl = q => `${MAPS}?q=${encodeURIComponent(q)}`;
+const dirUrl = (a, b) => `${MAPS}?${a ? `saddr=${encodeURIComponent(a)}&` : ''}daddr=${encodeURIComponent(b)}`; // no start = from where you are
+const mapAttrs = IOS ? '' : 'target="_blank" rel="noopener noreferrer"';
 const photosIn = album => all('photo').filter(p => p.album === album).sort((a, b) => (a.created || '').localeCompare(b.created || ''));
 const daysToBirthday = b => {
   const [, m, d] = b.split('-').map(Number), now = parse(today());
@@ -464,7 +469,8 @@ function planView(id) {
     <div class="band" style="--c:${hue(id)}">
       <div class="eyebrow">${fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' })}${e.time ? ' · ' + fmtTime(e.time) : ''}</div>
       <h1 class="large">${esc(e.title)}</h1>
-      ${e.place ? `<a class="hero-place" href="${mapsUrl(e.place)}" target="_blank" rel="noopener noreferrer">${ic('pin')}<span class="ellipsis">${esc(e.place)}</span></a>` : ''}
+      ${e.place ? `<div class="band-maps"><a class="hero-place" href="${mapsUrl(e.place)}" ${mapAttrs}>${ic('pin')}<span class="ellipsis">${esc(e.place)}</span></a>
+        <a class="pill" href="${dirUrl('', st[0]?.place || e.place)}" ${mapAttrs}>Directions</a></div>` : ''}
       ${e.note ? `<p class="band-note">${esc(e.note)}</p>` : ''}
     </div>
     ${section('Are You Going?', `<div class="pad">
@@ -473,11 +479,11 @@ function planView(id) {
     <section class="sec"><div class="h2">Itinerary ${st.length ? `<button data-act="addStop" data-id="${id}">Add Stop</button>` : ''}</div>
     ${st.length ? `<div class="itin">${st.map((s, i) => {
       const prev = st[i - 1];
-      return `${prev?.place && s.place ? `<a class="leg" href="${dirUrl(prev.place, s.place)}" target="_blank" rel="noopener noreferrer">${ic('route')}<span>Directions from ${esc(prev.place)}</span></a>` : ''}
+      return `${prev?.place && s.place ? `<a class="leg" href="${dirUrl(prev.place, s.place)}" ${mapAttrs}>${ic('route')}<span>Directions from ${esc(prev.place)}</span></a>` : ''}
       <div class="stop">
         <div class="stop-time">${s.time ? fmtTime(s.time) : ''}</div><i class="stop-dot" aria-hidden="true"></i>
         <button class="stop-body" data-act="editStop" data-id="${s.id}" data-event="${id}"><b>${esc(s.title)}</b>${s.place ? `<div class="sub">${esc(s.place)}</div>` : ''}${s.note ? `<div class="sub note">${esc(s.note)}</div>` : ''}</button>
-        ${s.place ? `<a class="ibtn" href="${mapsUrl(s.place)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(s.place)} in Maps">${ic('pin')}</a>` : ''}
+        ${s.place ? `<a class="ibtn" href="${mapsUrl(s.place)}" ${mapAttrs} aria-label="Open ${esc(s.place)} in Maps">${ic('pin')}</a>` : ''}
       </div>`;
     }).join('')}</div><p class="foot">Anyone in the circle can add or change stops. Tap a stop to edit it.</p>`
       : empty('route', 'No Stops Yet', 'Add where you’ll meet, where you’re going next and what you’ll do there.', `<button class="link" data-act="addStop" data-id="${id}">Add First Stop</button>`)}

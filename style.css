@@ -212,7 +212,9 @@ button.row:active, .wish-main:active { background: var(--fill); transition: none
 /* plan page: the plan's colour runs under the nav bar */
 .band { margin-top: calc(-52px - var(--top)); padding: calc(60px + var(--top)) var(--gx) var(--s5); }
 .band .eyebrow { color: rgba(255,255,255,.8); margin-bottom: 2px; }
-.band .hero-place { margin-top: var(--s1); }
+.band-maps { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s2); }
+.band-maps .pill { flex: none; padding: 6px 12px; transition: transform var(--t-sel) var(--snap); }
+.band-maps .pill:active { transform: scale(.94); transition-duration: .1s; }
 .band-note { margin-top: var(--s3); font-size: 15px; line-height: 20px; opacity: .92; }
 .detail:has(.band):not(.scrolled) .nav .cbtn.glass, .detail:has(.band):not(.scrolled) .nav .tbtn.glass { --glass: rgba(255,255,255,.25); --glass-edge: rgba(255,255,255,.35); color: #fff; }
 
