@@ -51,6 +51,7 @@ const ACTS = [ // suggested plans: when they fit and how long they need
 const svg = (body, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 const I = {
   home: '<path d="M3.5 10.5 12 3.8l8.5 6.7V20a1 1 0 0 1-1 1H15v-6.2H9V21H4.5a1 1 0 0 1-1-1z"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="3.5"/><path class="keep" d="M3.8 9.5h16.4"/><path d="M8 2.8v3.4M16 2.8v3.4"/>',
   gift: '<rect x="3" y="8" width="18" height="5" rx="1.2"/><path d="M5 13v6.8a1.2 1.2 0 0 0 1.2 1.2h11.6a1.2 1.2 0 0 0 1.2-1.2V13"/><path class="keep" d="M12 9v11.5M4.5 13h15"/><path d="M12 8c-1.5-3.8-6.3-5-6.3-2s4 2 6.3 2zm0 0c1.5-3.8 6.3-5 6.3-2s-4 2-6.3 2z"/>',
   people: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20.5c.5-3.6 3.2-5.8 6.5-5.8s6 2.2 6.5 5.8z"/><circle cx="17.2" cy="9" r="2.7"/><path d="M16.8 14.8c2.6.3 4.4 2 4.8 5h-4.2"/>',
@@ -481,6 +482,11 @@ function planView(id) {
     }).join('')}</div><p class="foot">Anyone in the circle can add or change stops. Tap a stop to edit it.</p>`
       : empty('route', 'No Stops Yet', 'Add where you’ll meet, where you’re going next and what you’ll do there.', `<button class="link" data-act="addStop" data-id="${id}">Add First Stop</button>`)}
     </section>
+    ${section('Reminder', `<div class="list tiles">
+      <label class="row">${tile('bell', '#FF3B30')}<div class="grow">Remind Me</div>
+        <select class="remind" data-id="${id}" aria-label="Remind me">${REMIND.map(([v, l]) => `<option value="${v}" ${v === remindOf(e) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button class="row" data-act="addCal" data-id="${id}">${tile('calendar', '#007AFF')}<div class="grow">Add to Calendar</div>${CHEV}</button>
+    </div><p class="foot">${remindNote()}</p>`)}
     ${section('Photos', `<div class="list tiles"><button class="row" data-act="album" data-id="album:${id}">${tile('photo', '#FF9500')}<div class="grow">Shared Album</div><span class="val">${n ? `${n} photo${n > 1 ? 's' : ''}` : 'Add photos'}</span>${CHEV}</button></div>`)}`;
 }
 
@@ -514,9 +520,16 @@ function albumsView() {
 }
 function albumView(id) {
   const a = albumMeta(id), ps = photosIn(id);
-  return `${navBack(esc(a.title), plusBtn('addPhotos', 'Add photos', id))}
+  const on = sel?.album === id;
+  if (!on) warmBlobs(ps);
+  const nav = on
+    ? `<header class="nav"><div class="nav-side"><button class="tbtn glass" data-act="selAll">${sel.ids.size === ps.length ? 'Deselect All' : 'Select All'}</button></div><div class="nav-title" style="opacity:1;transform:none">${sel.ids.size ? `${sel.ids.size} Selected` : 'Select Items'}</div><div class="nav-side right"><button class="tbtn glass" data-act="selDone">Cancel</button></div></header>`
+    : navBack(esc(a.title), `${ps.length ? '<button class="tbtn glass" data-act="selStart">Select</button>' : ''}${plusBtn('addPhotos', 'Add photos', id)}`);
+  return `${nav}
     <div class="head"><div class="eyebrow">${ps.length} photo${ps.length === 1 ? '' : 's'}${a.event ? ' · ' + fmt(items.get(a.event)?.data.date || today(), { month: 'long', day: 'numeric' }) : ''}</div><h1 class="large">${esc(a.title)}</h1></div>
-    ${ps.length ? `<div class="pgrid">${ps.map((p, i) => `<button data-act="viewPhoto" data-id="${id}" data-i="${i}" aria-label="Photo ${i + 1}"><img src="${photoSrc(p)}" alt="" loading="lazy"></button>`).join('')}</div>`
+    ${ps.length ? `<div class="pgrid ${on ? 'selecting' : ''}">${ps.map((p, i) => `<button data-act="${on ? 'selToggle' : 'viewPhoto'}" data-id="${id}" data-i="${i}" data-pid="${p.id}"
+        class="${on && sel.ids.has(p.id) ? 'picked' : ''}" aria-label="Photo ${i + 1}" ${on ? `aria-pressed="${sel.ids.has(p.id)}"` : ''}><img src="${photoSrc(p)}" alt="" loading="lazy"><i class="check" aria-hidden="true">${ic('check')}</i></button>`).join('')}</div>
+      ${on ? '' : `<p class="foot">Tap Select to save or delete several photos at once.</p>`}`
       : empty('photo', 'No Photos', 'Add photos so everyone in the circle can see and save them.', `<button class="link" data-act="addPhotos" data-id="${id}">Add Photos</button>`)}`;
 }
 
@@ -556,6 +569,7 @@ function render() {
   $('#wishlists').innerHTML = wishlistsView();
   if (pushed) $('#detail').innerHTML = PUSH[pushed.view](pushed.id);
   calAnim = '';
+  scheduleReminders();
 }
 
 function renderTabs() {
@@ -931,6 +945,7 @@ function push(view, id) {
   requestAnimationFrame(() => $('#app').classList.add('pushed'));
 }
 function back() {
+  if (sel) { sel = null; selBar(); }
   if (!pushed) return;
   $('#app').classList.remove('pushed');
   setTimeout(() => { if (!$('#app').classList.contains('pushed')) pushed = null; }, 500);
@@ -966,6 +981,65 @@ async function addPhotos(albumId) {
     } catch (e) { console.warn(e); toast('A photo couldn’t be added'); }
   }
 }
+// blobs are fetched ahead of time so Save can open the share sheet straight from the tap (iOS needs that)
+const blobCache = new Map();
+function warmBlobs(ps) { ps.forEach(p => { if (!p.blob && p.url && !blobCache.has(p.id)) blobCache.set(p.id, fetch(p.url).then(r => r.blob()).catch(() => null)); }); }
+const photoBlob = async p => p.blob || await blobCache.get(p.id) || await (await fetch(p.url)).blob();
+// Saving to the phone: the iOS share sheet's "Save N Images" puts them straight into Photos.
+// shortcut: browsers can't write to the photo library silently, so one tap on Save is always needed.
+async function savePhotos(list) {
+  if (!list.length) return;
+  const files = (await Promise.all(list.map(photoBlob))).filter(Boolean)
+    .map((b, i) => new File([b], `circle-${i + 1}.jpg`, { type: b.type || 'image/jpeg' }));
+  if (navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') toast('Couldn’t open Save'); }
+    return;
+  }
+  files.forEach((f, i) => setTimeout(() => {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f), download: f.name });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, i * 250));
+  toast(`Saving ${files.length} photo${files.length > 1 ? 's' : ''}`);
+}
+
+// select mode, like Photos: tap or drag across photos, then Save or Delete from the bottom bar
+let sel = null;
+function selBar() {
+  const bar = $('#selbar'), n = sel?.ids.size || 0;
+  document.body.classList.toggle('selecting', !!sel);
+  if (!sel) return bar.classList.remove('open');
+  bar.innerHTML = `<button class="cbtn glass" data-act="selSave" aria-label="Save to Photos" ${n ? '' : 'disabled'}>${ic('share')}</button>
+    <span>${n ? `${n} Photo${n > 1 ? 's' : ''} Selected` : 'Select Items'}</span>
+    <button class="cbtn glass" data-act="selDelete" aria-label="Delete" ${n ? '' : 'disabled'}>${ic('trash')}</button>`;
+  bar.classList.add('open');
+}
+function selRefresh() {
+  if (!sel) return;
+  document.querySelectorAll('#detail .pgrid button').forEach(b => { const on = sel.ids.has(b.dataset.pid); b.classList.toggle('picked', on); b.setAttribute('aria-pressed', on); });
+  const ps = photosIn(sel.album), t = $('#detail .nav-title'), all = $('#detail [data-act=selAll]');
+  if (t) t.textContent = sel.ids.size ? `${sel.ids.size} Selected` : 'Select Items';
+  if (all) all.textContent = sel.ids.size === ps.length ? 'Deselect All' : 'Select All';
+  selBar();
+}
+function setSel(album) { sel = album ? { album, ids: new Set() } : null; $('#detail').innerHTML = albumView(pushed.id); selBar(); }
+// drag across the grid to select a run of photos (vertical drags still scroll)
+{
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    const b = sel && e.target.closest('#detail .pgrid button');
+    if (b) drag = { x: e.clientX, y: e.clientY, add: !sel.ids.has(b.dataset.pid), on: false, last: null };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.on) { if (Math.abs(e.clientX - drag.x) < 10) return; if (Math.abs(e.clientY - drag.y) > Math.abs(e.clientX - drag.x)) { drag = null; return; } drag.on = true; }
+    const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('#detail .pgrid button');
+    if (b && b !== drag.last) { drag.last = b; drag.add ? sel.ids.add(b.dataset.pid) : sel.ids.delete(b.dataset.pid); selRefresh(); }
+  });
+  const end = () => { if (drag?.on) drag.swallow = true; setTimeout(() => (drag = null)); };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', () => (drag = null));
+  document.addEventListener('click', e => { if (drag?.swallow && e.target.closest('.pgrid')) { e.stopPropagation(); drag = null; } }, true);
+}
+
 let lb = null;
 function showPhoto() {
   const p = lb.list[lb.i], el = $('#lightbox');
@@ -974,17 +1048,77 @@ function showPhoto() {
       <div class="lb-meta"><b>${esc(member(p.by).name)}</b><span>${new Date(p.created).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</span></div>
       <span class="lb-count">${lb.i + 1} of ${lb.list.length}</span></div>
     <img src="${photoSrc(p)}" alt="Photo by ${esc(member(p.by).name)}">
-    <div class="lb-bottom"><button class="cbtn glass" data-act="sharePhoto" aria-label="Share or save">${ic('share')}</button>
+    <div class="lb-bottom"><button class="cbtn glass" data-act="sharePhoto" aria-label="Save to Photos or share">${ic('share')}</button>
       ${p.by === me ? `<button class="cbtn glass" data-act="delPhoto" aria-label="Delete photo">${ic('trash')}</button>` : ''}</div>`;
   el.classList.add('open');
 }
 const closePhoto = () => { $('#lightbox').classList.remove('open'); lb = null; };
-async function sharePhoto() {
-  const p = lb.list[lb.i];
-  // shortcut: fetching a synced photo first can use up iOS's tap permission for the share sheet; then it falls back to download
-  const blob = p.blob || await (await fetch(p.url)).blob(), file = new File([blob], 'circle-photo.jpg', { type: 'image/jpeg' });
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch { return; } }
-  Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'circle-photo.jpg' }).click();
+const sharePhoto = () => savePhotos([lb.list[lb.i]]);
+
+// ---------- hangout reminders ----------
+// Two layers, both free: a calendar event with an alert (rings even when Circle is closed),
+// and a notification from Circle itself while it's open or recently used.
+// shortcut: true push to a closed web app needs a push server; add one (e.g. a Supabase Edge Function) to go further.
+const REMIND = [['', 'None'], ['0', 'At Time of Plan'], ['15', '15 Minutes Before'], ['60', '1 Hour Before'], ['180', '3 Hours Before'], ['1440', '1 Day Before']];
+const remindPrefs = () => { try { return JSON.parse(localStorage.getItem('circle:remind')) || {}; } catch { return {}; } };
+// plans you're going to remind you an hour before unless you change it
+const remindOf = e => { const p = remindPrefs(); return e.id in p ? p[e.id] : items.get(`${e.id}:${me}`)?.data.answer === 'yes' ? '60' : ''; };
+const startOf = e => new Date(`${e.date}T${e.time || '09:00'}`);
+const remindNote = () => !('Notification' in window) ? 'Add to Calendar so your iPhone reminds you even when Circle is closed. On iPhone, add Circle to your Home Screen to get notifications too.'
+  : Notification.permission === 'denied' ? 'Notifications are off for Circle. Add to Calendar to get a reminder from your iPhone instead.'
+  : 'Circle sends a notification when it’s open. Add to Calendar so your iPhone reminds you even when it’s closed.';
+async function setRemind(id, v) {
+  const p = remindPrefs(); p[id] = v; localStorage.setItem('circle:remind', JSON.stringify(p));
+  if (v !== '' && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* unsupported */ } }
+  localStorage.removeItem('circle:notified:' + id);
+  render(); toast(v === '' ? 'Reminder Off' : `Reminder: ${REMIND.find(r => r[0] === v)[1]}`);
+}
+let remindTimers = [];
+function scheduleReminders() {
+  remindTimers.forEach(clearTimeout); remindTimers = [];
+  const now = Date.now();
+  for (const e of upcoming()) {
+    const m = remindOf(e); if (m === '') continue;
+    const start = startOf(e).getTime(), at = start - m * 60000, key = 'circle:notified:' + e.id;
+    if (localStorage.getItem(key) === String(at) || now > start) continue;
+    if (now >= at) remindNow(e, key, at);
+    else if (at - now < 864e5) remindTimers.push(setTimeout(() => remindNow(e, key, at), at - now));
+  }
+}
+async function remindNow(e, key, at) {
+  localStorage.setItem(key, String(at));
+  const mins = Math.round((startOf(e) - Date.now()) / 60000);
+  const when = mins <= 1 ? 'Starting now' : mins < 60 ? `In ${mins} minutes` : e.date === today() ? `Today at ${fmtTime(e.time || '09:00')}` : `${rel(e.date)}${e.time ? ' at ' + fmtTime(e.time) : ''}`;
+  const body = `${when}${e.place ? ' · ' + e.place : ''}`;
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      const reg = await navigator.serviceWorker?.ready;
+      await reg.showNotification(e.title, { body, tag: e.id, icon: 'icon-180.png', data: { url: `${location.pathname}?plan=${e.id}` } });
+      return;
+    } catch { /* fall back to the banner */ }
+  }
+  toast(`${e.title}: ${body}`);
+}
+// a calendar file the iPhone opens in Calendar, with the alert you picked and the itinerary in the notes
+function addToCalendar(id) {
+  const e = { ...items.get(id).data, id }, m = remindOf(e), st = stopsOf(id);
+  const pad = n => String(n).padStart(2, '0');
+  const stamp = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const txt = v => String(v || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, c => '\\' + c);
+  const start = startOf(e), lastStop = st.filter(x => x.time).at(-1);
+  const end = new Date(Math.max(start.getTime() + 2 * 36e5, lastStop ? new Date(`${e.date}T${lastStop.time}`).getTime() + 36e5 : 0));
+  const notes = [e.note, ...st.map(x => `${x.time ? fmtTime(x.time) + ' ' : ''}${x.title}${x.place ? ' – ' + x.place : ''}`)].filter(Boolean).join('\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Circle//EN', 'BEGIN:VEVENT', `UID:${id}@circle`, `DTSTAMP:${stamp(new Date())}`,
+    e.time ? `DTSTART:${stamp(start)}` : `DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`,
+    e.time ? `DTEND:${stamp(end)}` : `DTEND;VALUE=DATE:${addDays(e.date, 1).replace(/-/g, '')}`,
+    `SUMMARY:${txt(e.title)}`, e.place && `LOCATION:${txt(e.place)}`, notes && `DESCRIPTION:${txt(notes)}`,
+    ...(m !== '' ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${txt(e.title)}`, `TRIGGER:-PT${m}M`, 'END:VALARM'] : []),
+    'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })),
+    download: `${e.title.replace(/[^\w ]+/g, '').trim() || 'plan'}.ics`,
+  });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 // ---------- theme ----------
@@ -1042,6 +1176,19 @@ const actions = {
   newAlbum: () => openSheet({ title: 'New Album', done: 'Create', body: `<div class="list">${field('Name', 'title', '', 'text', 'Summer Trip', true)}</div>`,
     onDone: v => { const id = uid(); put('album', id, { title: v.title.slice(0, 60), by: me, created: new Date().toISOString() }); setTimeout(() => push('album', id), 350); } }),
   addPhotos: d => addPhotos(d.id),
+  selStart: () => setSel(pushed.id),
+  selDone: () => setSel(null),
+  selToggle: d => { sel.ids.has(d.pid) ? sel.ids.delete(d.pid) : sel.ids.add(d.pid); selRefresh(); },
+  selAll: () => { const ps = photosIn(sel.album); sel.ids = sel.ids.size === ps.length ? new Set() : new Set(ps.map(p => p.id)); selRefresh(); },
+  selSave: () => savePhotos(photosIn(sel.album).filter(p => sel.ids.has(p.id))),
+  selDelete: () => {
+    const picked = photosIn(sel.album).filter(p => sel.ids.has(p.id)), mine = picked.filter(p => p.by === me);
+    if (!mine.length) return toast('You can only delete photos you added');
+    const n = mine.length, extra = picked.length - n;
+    if (!confirm(`Delete ${n} photo${n > 1 ? 's' : ''} for everyone?${extra ? ` ${extra} added by friends will be kept.` : ''}`)) return;
+    mine.forEach(p => del(p.id)); setSel(null);
+  },
+  addCal: d => addToCalendar(d.id),
   viewPhoto: d => { lb = { list: photosIn(d.id), i: +d.i }; showPhoto(); },
   closePhoto,
   sharePhoto,
@@ -1071,6 +1218,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const s = e.target.closest('.seg.radios');
   if (s) s.style.setProperty('--i', [...s.querySelectorAll('input')].indexOf(e.target));
+  if (e.target.matches('select.remind')) setRemind(e.target.dataset.id, e.target.value);
 });
 
 // gestures: swipe months, edge-swipe back, swipe photos, drag sheet down to dismiss
@@ -1212,7 +1360,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     await load();
     if (items.has(me)) {
       if (!profile) { const { name, color: c, birthday, photo, weekly } = items.get(me).data; profile = { name, color: c, birthday, photo, weekly }; saveProfile(); }
-      subscribe(); renderTabs(); render(); return;
+      subscribe(); renderTabs(); render();
+      // opened from a reminder notification: go straight to that plan
+      const pid = new URLSearchParams(location.search).get('plan');
+      if (pid && items.get(pid)?.kind === 'event') { history.replaceState(null, '', location.pathname); showTab('hangouts'); push('plan', pid); }
+      return;
     }
   }
   onboarding();
