@@ -61,9 +61,12 @@ create or replace function is_member(g text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from joins where grp = g and uid = auth.uid())
 $$;
+-- the person who made the circle, on any of their phones (their profile, reclaimed elsewhere, counts too)
 create or replace function is_owner(g text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from circles where grp = g and owner = auth.uid())
+  select exists (select 1 from circles c where c.grp = g and (c.owner = auth.uid() or exists (
+    select 1 from seats o join seats s on s.grp = o.grp and s.member = o.member
+    where o.grp = g and o.uid = c.owner and s.uid = auth.uid())))
 $$;
 create or replace function my_member(g text) returns text
 language sql stable security definer set search_path = public as $$
