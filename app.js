@@ -262,6 +262,8 @@ const avatar = (m, s = 34) => {
 const stack = (ms, s = 26) => ms.length ? `<span class="stack">${ms.slice(0, 5).map(m => avatar(m, s)).join('')}</span>` : '';
 const names = ms => { const n = ms.map(m => m.id === me ? 'You' : esc(firstName(m.name))); return n.length <= 2 ? n.join(' and ') : `${n.slice(0, 2).join(', ')} and ${n.length - 2} more`; };
 const dateTile = (d, boxed) => `<div class="dtile ${boxed ? 'boxed' : ''}"><small>${fmt(d, { weekday: 'short' })}</small><b>${parse(d).getDate()}</b></div>`;
+const HUES = ['#5856D6', '#FF2D55', '#FF9500', '#30B0C7', '#34C759', '#AF52DE', '#007AFF'];
+const hue = id => HUES[[...String(id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % HUES.length];
 const tile = (k, c) => `<span class="atile" style="--c:${c}">${ic(k)}</span>`;
 const seg = (act, opts, cur, data = {}) => {
   const i = opts.findIndex(o => o[0] === cur);
@@ -276,7 +278,7 @@ const page = (title, body, right = '', left = '') => `
   <h1 class="large">${title}</h1>${body}`;
 const navBack = (title, right = '') => `<header class="nav"><div class="nav-side"><button class="cbtn glass" data-act="back" aria-label="Back">${ic('back')}</button></div><div class="nav-title">${title}</div><div class="nav-side right">${right}</div></header>`;
 const plusBtn = (act, label, id = '') => `<button class="cbtn glass" data-act="${act}" ${id ? `data-id="${id}"` : ''} aria-label="${label}">${ic('plus')}</button>`;
-const empty = (icon, title, text, btn = '') => `<div class="card empty">${big(icon)}<b>${title}</b><p>${text}</p>${btn}</div>`;
+const empty = (icon, title, text, btn = '') => `<div class="empty">${big(icon)}<b>${title}</b><p>${text}</p>${btn}</div>`;
 const field = (label, name, val = '', type = 'text', ph = '', req = false, extra = '') =>
   `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(val)}" placeholder="${ph}" ${req ? 'required' : ''} ${extra}></label>`;
 const select = (label, name, opts, cur) => `<label class="field"><span>${label}</span><select name="${name}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
@@ -303,17 +305,22 @@ function homeView() {
     </div>
 
     <div class="h2">Up Next</div>
-    ${next ? `<button class="card upnext" data-act="plan" data-id="${next.id}">${dateTile(next.date)}
-      <div class="grow"><div class="kicker">${rel(next.date)}${next.time ? ' · ' + fmtTime(next.time) : ''}</div>
-        <div class="title">${esc(next.title)}</div>${next.place ? `<div class="sub ellipsis">${esc(next.place)}</div>` : ''}${stack(going)}</div>${CHEV}
+    ${next ? `<button class="hero" data-act="plan" data-id="${next.id}" style="--c:${hue(next.id)}">
+      <div class="hero-top"><span class="hero-when">${rel(next.date)}${next.time ? ' · ' + fmtTime(next.time) : ''}</span>${ic('chevR')}</div>
+      <div class="hero-title">${esc(next.title)}</div>
+      ${next.place ? `<div class="hero-place">${ic('pin')}<span class="ellipsis">${esc(next.place)}</span></div>` : ''}
+      <div class="hero-foot">${stack(going, 28)}<span>${going.length ? names(going) + ' going' : 'Tap to RSVP'}</span></div>
     </button>` : empty('calendar', 'No Plans Yet', 'Pick a suggestion below or plan something.', '<button class="link" data-act="newEvent">Plan a Hangout</button>')}
 
     <div class="h2">Suggested Plans</div>
-    ${sugg.length ? `<div class="list tiles">${sugg.map(suggRow).join('')}</div><p class="foot">Based on when everyone’s free.</p>`
+    ${sugg.length ? `<div class="rail">${sugg.map(s => `<button class="stile" style="--c:${s.c}" data-act="newEvent" data-date="${s.date}" data-time="${hm(s.t)}" data-title="${esc(s.name)}">
+        <span class="stile-ic">${ic(s.icon)}</span><span class="stile-name">${s.name}</span>
+        <span class="stile-when">${rel(s.date)}<br>${fmtRange([s.t, s.t + s.min])}</span>${stack(s.who, 22)}</button>`).join('')}</div>
+      <p class="foot">Based on when everyone’s free.</p>`
       : empty('sun', 'No Suggestions Yet', 'Add when you’re free and Circle will suggest plans when friends’ times overlap.', '<button class="link" data-act="chat">Set Availability</button>')}
 
     <div class="h2">Today</div>
-    <div class="card">
+    <div class="plain">
       <div class="lbl">Are you free today?</div>
       ${seg('avail', [['free', 'Free'], ['busy', 'Busy']], items.get(`${me}:${t}`)?.data.status, { date: t })}
       <div class="avail-line"><span class="sub">${esc(availText(me, t))}</span><button class="link" data-act="editAvail" data-date="${t}">Set Times</button></div>
@@ -528,25 +535,25 @@ function settingsView() {
   const p = member(me), t = localStorage.getItem('circle:theme') || 'system';
   const set = Object.keys(profile?.weekly || {}).filter(d => profile.weekly[d]?.length).length;
   return `${navBack('Settings')}<h1 class="large">Settings</h1>
-    <div class="list"><button class="row prof" data-act="profile">${avatar(p, 56)}<div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">Name, Photo, Birthday</div></div>${CHEV}</button></div>
+    <div class="list inset"><button class="row prof" data-act="profile">${avatar(p, 56)}<div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">Name, Photo, Birthday</div></div>${CHEV}</button></div>
     <div class="sec-h">Appearance</div>
     <div class="card">${seg('theme', [['system', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], t)}</div>
     <div class="sec-h">Availability</div>
-    <div class="list">
+    <div class="list inset">
       <button class="row" data-act="week">${tile('clock', '#007AFF')}<div class="grow">Usual Week</div><span class="val">${set ? `${set} day${set > 1 ? 's' : ''}` : 'Not set'}</span>${CHEV}</button>
       <button class="row" data-act="chat">${tile('bubble', '#34C759')}<div class="grow">Availability Assistant</div>${CHEV}</button>
     </div>
     <div class="sec-h">Circles</div>
-    <div class="list">${circles.map(c => `<button class="row" data-act="switchCircle" data-code="${esc(c.code)}">${tile('people', '#5856D6')}<div class="grow">${esc(c.name || (c.code === group ? circleName() : 'My Circle'))}</div>${c.code === group ? `<span class="tick">${ic('check')}</span>` : ''}</button>`).join('')}
+    <div class="list inset">${circles.map(c => `<button class="row" data-act="switchCircle" data-code="${esc(c.code)}">${tile('people', '#5856D6')}<div class="grow">${esc(c.name || (c.code === group ? circleName() : 'My Circle'))}</div>${c.code === group ? `<span class="tick">${ic('check')}</span>` : ''}</button>`).join('')}
       ${tintRow('newCircle', 'New Circle…')}${tintRow('joinCircle', 'Join a Circle…')}</div>
     <div class="sec-h">${esc(circleName())}</div>
-    <div class="list">
+    <div class="list inset">
       <button class="row" data-act="renameCircle"><div class="grow">Name</div><span class="val">${esc(circleName())}</span>${CHEV}</button>
       <div class="row"><div class="grow">Invite Code</div><span class="code">${esc(group)}</span></div>
       ${tintRow('share', 'Invite Friends…')}
     </div>
     <p class="foot">${cloud ? 'Synced with your circles.' : 'Data is stored on this device only. Add Supabase keys in config.js to sync with friends.'}</p>
-    <div class="list" style="margin-top:24px"><button class="row" data-act="leave" style="color:var(--red)">Leave ${esc(circleName())}</button></div>`;
+    <div class="list inset" style="margin-top:24px"><button class="row" data-act="leave" style="color:var(--red)">Leave ${esc(circleName())}</button></div>`;
 }
 
 const PUSH = { person: personView, album: albumView, settings: settingsView, plan: planView };
@@ -563,12 +570,56 @@ function render() {
 }
 
 function renderTabs() {
-  $('.tabbar').innerHTML = `<div class="tabs glass" style="--i:0;--n:${TABS.length}"><span class="tab-ind"></span>${TABS.map(([id, l, k]) =>
-    `<button data-act="tab" data-tab="${id}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${l}</button>`).join('')}</div>`;
-  syncTabs();
+  $('.tabbar').innerHTML = `<div class="tabs" style="--n:${TABS.length}"><span class="tab-ind"></span>${TABS.map(([id, l, k]) =>
+    `<button data-act="tab" data-tab="${id}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg></button>`).join('')}</div>`;
+  lens.x = null; syncTabs(); lensGestures();
 }
+// The selection "lens": glides on a spring, stretches with its speed like liquid, and can be dragged along the bar.
+const lens = { x: null, run: 0 };
+const lensW = () => ($('.tabs').clientWidth - 8) / TABS.length;
+function setLens(x, v = 0, lift = false) {
+  const st = Math.min(.45, Math.abs(v) / 2500);
+  $('.tab-ind').style.transform = `translateX(${x}px) scale(${(1 + st) * (lift ? 1.12 : 1)}, ${(1 - st * .35) * (lift ? 1.12 : 1)})`;
+  lens.x = x;
+}
+function moveLens(i) {
+  const to = i * lensW(), run = ++lens.run;
+  if (lens.x === null || matchMedia('(prefers-reduced-motion: reduce)').matches) return setLens(to);
+  let px = lens.x, pt = performance.now();
+  spring(lens.x, to, 0, x => {
+    if (run !== lens.run) return;
+    const now = performance.now(), v = (x - px) / Math.max(1, now - pt) * 1000; px = x; pt = now;
+    setLens(x, v);
+  }, { response: .5, bounce: .22 });
+}
+function lensGestures() {
+  const bar = $('.tabs'); let g = null, swallow = false;
+  bar.addEventListener('pointerdown', e => { g = { x0: e.clientX, on: false, px: e.clientX, pt: e.timeStamp }; $('.tab-ind').classList.add('lift'); setLens(lens.x, 0, true); });
+  bar.addEventListener('pointermove', e => {
+    if (!g) return;
+    if (!g.on && Math.abs(e.clientX - g.x0) < 8) return;
+    if (!g.on) { g.on = true; bar.setPointerCapture(e.pointerId); lens.run++; }
+    const r = bar.getBoundingClientRect(), w = lensW();
+    const raw = e.clientX - r.left - 4 - w / 2, max = w * (TABS.length - 1);
+    const x = raw < 0 ? -rubber(-raw, 12) : raw > max ? max + rubber(raw - max, 12) : raw; // resists past the ends
+    const v = (e.clientX - g.px) / Math.max(1, e.timeStamp - g.pt) * 1000; g.px = e.clientX; g.pt = e.timeStamp;
+    setLens(x, v, true);
+  });
+  const up = e => {
+    if (!g) return;
+    $('.tab-ind').classList.remove('lift');
+    if (g.on) {
+      const r = bar.getBoundingClientRect(), i = Math.max(0, Math.min(TABS.length - 1, Math.floor((e.clientX - r.left - 4) / lensW())));
+      swallow = true; TABS[i][0] === tab ? moveLens(i) : showTab(TABS[i][0]);
+    } else setLens(lens.x);
+    g = null;
+  };
+  bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  bar.addEventListener('click', e => { if (swallow) { swallow = false; e.stopPropagation(); } }, true);
+}
+addEventListener('resize', () => { if ($('.tab-ind')) { lens.x = null; syncTabs(); } });
 function syncTabs() {
-  $('.tabs').style.setProperty('--i', TABS.findIndex(t => t[0] === tab));
+  moveLens(TABS.findIndex(t => t[0] === tab));
   document.querySelectorAll('.tabs button').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
 }
 
