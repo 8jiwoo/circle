@@ -242,28 +242,30 @@ button.row:active, .wish-main:active { background: var(--fill); transition: none
 .month span { color: var(--red); }
 .month .nav-side { gap: var(--s1); }
 .month .cbtn { width: 34px; height: 34px; color: var(--tint); }
-.mgrid { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 6px; }
+.mgrid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; padding: 0 var(--s3); }
 .mgrid.next { animation: slideL .35s var(--ease); }
 .mgrid.prev { animation: slideR .35s var(--ease); }
-.wd { text-align: center; font-size: 12px; font-weight: 600; color: var(--label2); padding-bottom: 6px; }
-.mday { min-height: 72px; min-width: 0; border: 0; border-top: .5px solid var(--sep); background: none; padding: 4px 1px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: background .15s; }
-.mday.blank { border-top-color: transparent; }
-.mday:active { background: var(--fill); }
-.mday .n { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; transition: background var(--t-sel) var(--snap), color var(--fast); }
+.wd { text-align: center; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--label2); padding-bottom: var(--s2); }
+.mday { position: relative; height: 50px; min-width: 0; border: 0; background: none; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.mday.blank { pointer-events: none; }
+.mday.good::before { content: ""; position: absolute; inset: 1px 3px; border-radius: 8px; background: color-mix(in srgb, var(--green) 13%, transparent); z-index: -1; }
+.mday .n { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; font-size: 17px; letter-spacing: -.4px;
+  transition: background var(--t-sel) var(--snap), color var(--fast), transform var(--t-sel) var(--snap); }
+.mday:active .n { transform: scale(.88); transition-duration: .1s; }
 .mday.today .n { color: var(--red); font-weight: 600; }
 .mday.sel .n { background: var(--label); color: var(--bg); font-weight: 600; }
 .mday.sel.today .n { background: var(--red); color: #fff; }
 .mday.past .n { color: var(--label3); }
-.chip { width: 100%; font-size: 9.5px; line-height: 13px; font-weight: 600; letter-spacing: -.1px; padding: 0 3px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.chip.ev { color: var(--tint); background: color-mix(in srgb, var(--tint) 15%, transparent); }
-.chip.holiday { color: var(--red); background: color-mix(in srgb, var(--red) 13%, transparent); }
-.chip.birthday { color: var(--pink); background: color-mix(in srgb, var(--pink) 13%, transparent); }
-.more { font-size: 9px; color: var(--label2); line-height: 11px; }
-.fd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin-top: auto; max-width: 36px; }
-.fd i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); }
-.legend { display: flex; gap: var(--s4); justify-content: center; font-size: 12px; color: var(--label2); padding-top: var(--s2); }
-.chip-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: var(--s1); }
-.chip-dot.holiday { background: var(--red); } .chip-dot.birthday { background: var(--pink); } .chip-dot.ev { background: var(--tint); } .chip-dot.free { background: var(--green); border-radius: 50%; }
+.mgrid { position: relative; z-index: 0; }
+.dots { display: flex; gap: 3px; height: 5px; }
+.dot, .dots i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--label3); }
+.dot.ev, .dots .ev { background: var(--tint); }
+.dot.birthday, .dots .birthday { background: var(--pink); }
+.dot.holiday, .dots .holiday { background: var(--red); }
+.mday.past .dots i { opacity: .45; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); justify-content: center; padding: var(--s3) var(--gx) 0; font-size: 12px; line-height: 16px; color: var(--label2); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.good-key { width: 14px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--green) 22%, transparent); }
 
 /* who's-free timeline */
 .tl { padding: 0 var(--gx); }

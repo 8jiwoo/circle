@@ -344,21 +344,20 @@ function calendarView() {
   let cells = '';
   for (let i = 0; i < start; i++) cells += '<span class="mday blank"></span>';
   for (let d = 1; d <= days; d++) {
-    const ds = ymd(new Date(y, mo, d)), free = ms.filter(m => freeOn(m.id, ds));
-    const chips = [...importantOn(ds).map(x => `<span class="chip ${x.kind}">${esc(x.short)}</span>`), ...evs.filter(e => e.date === ds).map(e => `<span class="chip ev">${esc(e.title)}</span>`)];
-    const cls = [ds === t && 'today', ds === selDay && 'sel', ds < t && 'past'].filter(Boolean).join(' ');
-    cells += `<button class="mday ${cls}" data-act="pickDay" data-date="${ds}" aria-label="${fmt(ds, { month: 'long', day: 'numeric' })}, ${free.length} free">
-      <span class="n">${d}</span>${chips.slice(0, 2).join('')}${chips.length > 2 ? `<span class="more">+${chips.length - 2}</span>` : ''}
-      <span class="fd">${free.slice(0, 6).map(m => `<i style="--c:${color(m.color)}"></i>`).join('')}</span></button>`;
+    // Calendar-style cell: the number, then at most three dots. A soft green wash marks days most of the circle is free.
+    const ds = ymd(new Date(y, mo, d)), free = ms.filter(m => freeOn(m.id, ds)).length, imp = importantOn(ds), plans = evs.filter(e => e.date === ds);
+    const dots = [plans.length && 'ev', imp.some(x => x.kind === 'birthday') && 'birthday', imp.some(x => x.kind === 'holiday') && 'holiday'].filter(Boolean);
+    const good = ms.length > 1 && free >= Math.max(2, Math.ceil(ms.length / 2)) && ds >= t;
+    const cls = [ds === t && 'today', ds === selDay && 'sel', ds < t && 'past', good && 'good'].filter(Boolean).join(' ');
+    const what = [...imp.map(x => x.label), ...plans.map(e => e.title)].map(esc).join(', ');
+    cells += `<button class="mday ${cls}" data-act="pickDay" data-date="${ds}" aria-label="${fmt(ds, { weekday: 'long', month: 'long', day: 'numeric' })}. ${free} free${what ? '. ' + what : ''}">
+      <span class="n">${d}</span><span class="dots">${dots.map(k => `<i class="${k}"></i>`).join('')}</span></button>`;
   }
   const d = selDay, dayEvs = evs.filter(e => e.date === d), imp = importantOn(d), sugg = suggestions([d], 3, false);
-  return page('Calendar', `
-    <div class="month">
-      <h2>${cal.toLocaleDateString(undefined, { month: 'long' })} <span>${y}</span></h2>
-      <div class="nav-side"><button class="cbtn" data-act="month" data-n="-1" aria-label="Previous month">${ic('back')}</button><button class="cbtn" data-act="month" data-n="1" aria-label="Next month">${ic('chevR')}</button></div>
-    </div>
+  // the month is the title, like Calendar; arrows live in the bar
+  return page(cal.toLocaleDateString(undefined, { month: 'long' }), `
     <div class="mgrid ${calAnim}">${WD.map(w => `<span class="wd">${w[0]}</span>`).join('')}${cells}</div>
-    <div class="legend"><span><i class="chip-dot holiday"></i>Holiday</span><span><i class="chip-dot birthday"></i>Birthday</span><span><i class="chip-dot ev"></i>Plan</span><span><i class="chip-dot free"></i>Free</span></div>
+    <div class="legend"><span><i class="good-key"></i>Most friends free</span><span><i class="dot ev"></i>Plan</span><span><i class="dot birthday"></i>Birthday</span><span><i class="dot holiday"></i>Holiday</span></div>
 
     ${section(fmt(d, { weekday: 'long', month: 'long', day: 'numeric' }), `<div class="list tiles">
       ${imp.map(x => `<button class="row" data-act="${x.kind === 'birthday' ? 'person' : 'tab'}" data-id="${x.id || ''}" data-tab="wishlists">
@@ -370,7 +369,8 @@ function calendarView() {
     ${section('Who’s Free', timeline(d))}
     ${sugg.length ? section('Ideas for This Day', suggRail(sugg)) : ''}
     <div class="actions"><button class="btn" data-act="newEvent" data-date="${d}">Plan a Hangout</button></div>`,
-    '', `<button class="tbtn glass" data-act="goToday">Today</button>`, `${members().filter(m => freeOn(m.id, t)).length} free today`);
+    `<button class="cbtn glass" data-act="month" data-n="-1" aria-label="Previous month">${ic('back')}</button><button class="cbtn glass" data-act="month" data-n="1" aria-label="Next month">${ic('chevR')}</button>`,
+    `<button class="tbtn glass" data-act="goToday">Today</button>`, `${y} · ${members().filter(m => freeOn(m.id, t)).length} free today`);
 }
 
 function timeline(date) {
