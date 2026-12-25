@@ -43,6 +43,10 @@ grant execute on function join_circle(text, boolean) to authenticated;
 revoke all on function is_member(text) from public, anon;
 grant execute on function is_member(text) to authenticated;
 
+-- the Data API only sees tables it's granted; rules below still decide which rows
+grant select, insert, update on items to authenticated;
+grant select, delete on joins to authenticated;
+
 alter table items enable row level security;
 alter table joins enable row level security;
 
