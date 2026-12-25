@@ -273,9 +273,29 @@ const seg = (act, opts, cur, data = {}) => {
 };
 const radioSeg = (name, opts, cur) => `<div class="seg radios" style="--n:${opts.length};--i:0">${opts.map(([v, l]) =>
   `<label><input type="radio" name="${name}" value="${v}" ${v === cur ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
-const page = (title, body, right = '', left = '') => `
+// every screen: nav bar, a small context line, the large title, then sections
+const page = (title, body, right = '', left = '', eyebrow = '') => `
   <header class="nav"><div class="nav-side">${left}</div><div class="nav-title">${title}</div><div class="nav-side right">${right}</div></header>
-  <h1 class="large">${title}</h1>${body}`;
+  <div class="head"><div class="eyebrow">${eyebrow || '&nbsp;'}</div><h1 class="large">${title}</h1></div>${body}`;
+const going = id => rsvps(id).filter(r => r.answer === 'yes').map(r => member(r.member));
+const RSVP_L = { yes: 'Going', maybe: 'Maybe', no: 'Can’t go' };
+// a plan, featured: same card on Home and in Plans
+function planCard(e) {
+  const g = going(e.id), mine = items.get(`${e.id}:${me}`)?.data.answer;
+  return `<button class="hero" data-act="plan" data-id="${e.id}" style="--c:${hue(e.id)}">
+    <div class="hero-top"><span class="pill">${rel(e.date)}${e.time ? ' · ' + fmtTime(e.time) : ''}</span>${mine ? `<span class="pill soft">${RSVP_L[mine]}</span>` : ''}</div>
+    <div class="hero-title">${esc(e.title)}</div>
+    ${e.place ? `<div class="hero-place">${ic('pin')}<span class="ellipsis">${esc(e.place)}</span></div>` : ''}
+    <div class="hero-foot">${stack(g, 26)}<span>${g.length ? names(g) + ' going' : mine ? 'Tap for itinerary and photos' : 'Tap to RSVP'}</span></div>
+  </button>`;
+}
+// a plan, in a list: date tile tinted with the plan's colour
+const planRow = (e, sub) => `<button class="row" data-act="plan" data-id="${e.id}"><div class="dtile tinted" style="--c:${hue(e.id)}"><small>${fmt(e.date, { weekday: 'short' })}</small><b>${parse(e.date).getDate()}</b></div>
+  <div class="grow"><div class="ellipsis">${esc(e.title)}</div><div class="sub ellipsis">${sub ?? `${fmtTime(e.time) || 'All day'}${e.place ? ' · ' + esc(e.place) : ''}`}</div></div>${CHEV}</button>`;
+const suggRail = sugg => `<div class="rail">${sugg.map(s => `<button class="stile" style="--c:${s.c}" data-act="newEvent" data-date="${s.date}" data-time="${hm(s.t)}" data-title="${esc(s.name)}">
+    <span class="stile-ic">${ic(s.icon)}</span><span class="stile-name">${s.name}</span>
+    <span class="stile-when">${rel(s.date)}<br>${fmtRange([s.t, s.t + s.min])}</span>${stack(s.who, 22)}</button>`).join('')}</div>`;
+const section = (title, body, action = '') => `<section class="sec"><div class="h2">${title}${action}</div>${body}</section>`;
 const navBack = (title, right = '') => `<header class="nav"><div class="nav-side"><button class="cbtn glass" data-act="back" aria-label="Back">${ic('back')}</button></div><div class="nav-title">${title}</div><div class="nav-side right">${right}</div></header>`;
 const plusBtn = (act, label, id = '') => `<button class="cbtn glass" data-act="${act}" ${id ? `data-id="${id}"` : ''} aria-label="${label}">${ic('plus')}</button>`;
 const empty = (icon, title, text, btn = '') => `<div class="empty">${big(icon)}<b>${title}</b><p>${text}</p>${btn}</div>`;
@@ -291,12 +311,11 @@ const tintRow = (act, label, data = '') => `<button type="button" class="row tin
 function homeView() {
   const t = today(), ms = [member(me), ...friends()];
   const next = upcoming()[0], sugg = suggestions(nextDays(14)), up = comingUp();
-  const going = next ? rsvps(next.id).filter(r => r.answer === 'yes').map(r => member(r.member)) : [];
   return `
     <header class="nav"><div class="nav-side"></div><div class="nav-title">${esc(circleName())}</div>
       <div class="nav-side right"><button class="cbtn glass" data-act="settings" aria-label="Settings">${avatar(member(me), 30)}</button></div></header>
-    <div class="eyebrow">${fmt(t, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-    <button class="large title-btn" data-act="circles" aria-label="Switch circle">${esc(circleName())}${svg(I.down)}</button>
+    <div class="head"><div class="eyebrow">${fmt(t, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+      <button class="large title-btn" data-act="circles" aria-label="Switch circle">${esc(circleName())}${svg(I.down)}</button></div>
 
     <div class="strip">${ms.map(m => `<button class="person" data-act="person" data-id="${m.id}">
         <span class="pav">${avatar(m, 60)}${freeOn(m.id, t) ? '<i class="free-badge" aria-label="Free today"></i>' : ''}</span>
@@ -304,35 +323,20 @@ function homeView() {
       <button class="person" data-act="share"><span class="av add" style="--s:60px">${svg(I.plus)}</span><span class="pname">Invite</span></button>
     </div>
 
-    <div class="h2">Up Next</div>
-    ${next ? `<button class="hero" data-act="plan" data-id="${next.id}" style="--c:${hue(next.id)}">
-      <div class="hero-top"><span class="hero-when">${rel(next.date)}${next.time ? ' · ' + fmtTime(next.time) : ''}</span>${ic('chevR')}</div>
-      <div class="hero-title">${esc(next.title)}</div>
-      ${next.place ? `<div class="hero-place">${ic('pin')}<span class="ellipsis">${esc(next.place)}</span></div>` : ''}
-      <div class="hero-foot">${stack(going, 28)}<span>${going.length ? names(going) + ' going' : 'Tap to RSVP'}</span></div>
-    </button>` : empty('calendar', 'No Plans Yet', 'Pick a suggestion below or plan something.', '<button class="link" data-act="newEvent">Plan a Hangout</button>')}
+    ${section('Up Next', next ? planCard(next) : empty('calendar', 'No Plans Yet', 'Pick a suggestion below or plan something.', '<button class="link" data-act="newEvent">Plan a Hangout</button>'),
+      next ? '<button data-act="tab" data-tab="hangouts">See All</button>' : '')}
 
-    <div class="h2">Suggested Plans</div>
-    ${sugg.length ? `<div class="rail">${sugg.map(s => `<button class="stile" style="--c:${s.c}" data-act="newEvent" data-date="${s.date}" data-time="${hm(s.t)}" data-title="${esc(s.name)}">
-        <span class="stile-ic">${ic(s.icon)}</span><span class="stile-name">${s.name}</span>
-        <span class="stile-when">${rel(s.date)}<br>${fmtRange([s.t, s.t + s.min])}</span>${stack(s.who, 22)}</button>`).join('')}</div>
-      <p class="foot">Based on when everyone’s free.</p>`
-      : empty('sun', 'No Suggestions Yet', 'Add when you’re free and Circle will suggest plans when friends’ times overlap.', '<button class="link" data-act="chat">Set Availability</button>')}
+    ${section('Suggested Plans', sugg.length ? suggRail(sugg) + '<p class="foot">Based on when everyone’s free. Tap one to plan it.</p>'
+      : empty('sun', 'No Suggestions Yet', 'Add when you’re free and Circle will suggest plans when friends’ times overlap.', '<button class="link" data-act="chat">Set Availability</button>'))}
 
-    <div class="h2">Today</div>
-    <div class="plain">
-      <div class="lbl">Are you free today?</div>
-      ${seg('avail', [['free', 'Free'], ['busy', 'Busy']], items.get(`${me}:${t}`)?.data.status, { date: t })}
-      <div class="avail-line"><span class="sub">${esc(availText(me, t))}</span><button class="link" data-act="editAvail" data-date="${t}">Set Times</button></div>
-    </div>
+    ${section('Today', `<div class="pad">
+      ${seg('avail', [['free', 'I’m Free'], ['busy', 'Busy']], items.get(`${me}:${t}`)?.data.status, { date: t })}
+      <div class="avail-line"><span class="sub">${esc(availText(me, t))}</span><button class="link" data-act="editAvail" data-date="${t}">Set Times</button></div></div>`)}
 
-    ${up.length ? `<div class="h2">Coming Up</div><div class="list tiles">${up.map(x => `
+    ${up.length ? section('Coming Up', `<div class="list tiles">${up.map(x => `
       <button class="row" data-act="${x.kind === 'birthday' ? 'person' : 'tab'}" data-id="${x.id || ''}" data-tab="wishlists">${dateTile(x.date)}
-        <div class="grow"><div>${esc(x.label)}</div><div class="sub">${x.date === t ? 'Today' : `In ${diffDays(t, x.date)} day${diffDays(t, x.date) > 1 ? 's' : ''}`}</div></div>${CHEV}</button>`).join('')}</div>` : ''}`;
+        <div class="grow"><div>${esc(x.label)}</div><div class="sub">${x.date === t ? 'Today' : `In ${diffDays(t, x.date)} day${diffDays(t, x.date) > 1 ? 's' : ''}`}</div></div>${CHEV}</button>`).join('')}</div>`) : ''}`;
 }
-
-const suggRow = s => `<button class="row" data-act="newEvent" data-date="${s.date}" data-time="${hm(s.t)}" data-title="${esc(s.name)}">
-  ${tile(s.icon, s.c)}<div class="grow"><div>${s.name}</div><div class="sub">${rel(s.date)} · ${fmtRange([s.t, s.t + s.min])}</div></div>${stack(s.who, 22)}${CHEV}</button>`;
 
 function calendarView() {
   const y = cal.getFullYear(), mo = cal.getMonth(), t = today(), ms = members();
@@ -356,19 +360,17 @@ function calendarView() {
     <div class="mgrid ${calAnim}">${WD.map(w => `<span class="wd">${w[0]}</span>`).join('')}${cells}</div>
     <div class="legend"><span><i class="chip-dot holiday"></i>Holiday</span><span><i class="chip-dot birthday"></i>Birthday</span><span><i class="chip-dot ev"></i>Plan</span><span><i class="chip-dot free"></i>Free</span></div>
 
-    <div class="h2">${fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-    ${imp.length ? `<div class="list" style="margin-bottom:10px">${imp.map(x => `<button class="row" data-act="${x.kind === 'birthday' ? 'person' : 'tab'}" data-id="${x.id || ''}" data-tab="wishlists">
-      ${tile('gift', x.kind === 'birthday' ? '#FF2D55' : '#FF3B30')}<div class="grow">${esc(x.label)}</div><span class="val">Wishlist</span>${CHEV}</button>`).join('')}</div>` : ''}
-    <div class="list">
+    ${section(fmt(d, { weekday: 'long', month: 'long', day: 'numeric' }), `<div class="list tiles">
+      ${imp.map(x => `<button class="row" data-act="${x.kind === 'birthday' ? 'person' : 'tab'}" data-id="${x.id || ''}" data-tab="wishlists">
+        ${tile('gift', x.kind === 'birthday' ? '#FF2D55' : '#FF3B30')}<div class="grow">${esc(x.label)}</div><span class="val">Wishlist</span>${CHEV}</button>`).join('')}
+      ${dayEvs.map(e => planRow(e)).join('')}
       <button class="row" data-act="editAvail" data-date="${d}">${tile('clock', '#007AFF')}<div class="grow"><div>Your Availability</div><div class="sub">${esc(availText(me, d))}</div></div>${CHEV}</button>
       <button class="row" data-act="chat">${tile('bubble', '#34C759')}<div class="grow"><div>Tell Circle When You’re Free</div><div class="sub">Type it like a message</div></div>${CHEV}</button>
-    </div>
-    ${timeline(d)}
-    ${sugg.length ? `<div class="h2">Suggested Plans</div><div class="list tiles">${sugg.map(suggRow).join('')}</div>` : ''}
-    ${dayEvs.length ? `<div class="h2">Plans</div><div class="list tiles">${dayEvs.map(e => `<button class="row" data-act="plan" data-id="${e.id}">
-      ${dateTile(e.date, true)}<div class="grow"><div class="ev-t">${esc(e.title)}</div><div class="sub">${fmtTime(e.time) || 'All day'}${e.place ? ' · ' + esc(e.place) : ''}</div></div>${CHEV}</button>`).join('')}</div>` : ''}
-    <div class="list" style="margin-top:12px">${tintRow('newEvent', 'Plan a Hangout on This Day', `data-date="${d}"`)}</div>`,
-    '', `<button class="tbtn glass" data-act="goToday">Today</button>`);
+    </div>`)}
+    ${section('Who’s Free', timeline(d))}
+    ${sugg.length ? section('Ideas for This Day', suggRail(sugg)) : ''}
+    <div class="actions"><button class="btn" data-act="newEvent" data-date="${d}">Plan a Hangout</button></div>`,
+    '', `<button class="tbtn glass" data-act="goToday">Today</button>`, `${members().filter(m => freeOn(m.id, t)).length} free today`);
 }
 
 function timeline(date) {
@@ -381,7 +383,7 @@ function timeline(date) {
     if (n >= 2) ov += `<i style="left:${pct(m)}%;width:${(30 / W * 100).toFixed(2)}%;opacity:${(.3 + .7 * n / ms.length).toFixed(2)}"></i>`;
   }
   const hours = [8, 12, 16, 20, 24];
-  return `<div class="card tl" style="margin-top:10px">
+  return `<div class="tl">
     <div class="tl-row"><span class="tl-name"><b>Everyone</b></span><div class="tl-track ov">${ov}</div></div>
     ${ms.map(m => `<div class="tl-row"><span class="tl-name ellipsis">${m.id === me ? 'You' : esc(firstName(m.name))}</span><div class="tl-track">${bars(slotsOf(m.id, date), color(m.color))}</div></div>`).join('')}
     <div class="tl-axis">${hours.map(h => `<span style="left:${pct(h * 60)}%">${H24 ? `${h}:00` : new Date(2000, 0, 1, h % 24).toLocaleTimeString(undefined, { hour: 'numeric' })}</span>`).join('')}</div>
@@ -402,36 +404,35 @@ function wishRow(w) {
     ${domain && !mine ? `<a class="ibtn" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open link">${ic('link')}</a>` : ''}${claim}</div>`;
 }
 const wishGroups = list => OCCASIONS.map(([k, l]) => [l, list.filter(w => (w.occasion || 'any') === k)]).filter(g => g[1].length)
-  .map(([l, ws]) => `<div class="sec-h">${l}</div><div class="list">${ws.map(wishRow).join('')}</div>`).join('');
+  .map(([l, ws]) => `<div class="sub-h">${l}</div><div class="list">${ws.map(wishRow).join('')}</div>`).join('');
 
 const activeSanta = () => all('santa').filter(s => s.date >= addDays(today(), -3)).sort((a, b) => (b.created || '').localeCompare(a.created || ''))[0];
 function santaCard() {
   const s = activeSanta();
-  if (!s) return `<div class="list"><button class="row" data-act="santa">${tile('gift', '#FF3B30')}<div class="grow"><div>Start a Secret Santa</div><div class="sub">Draw names so everyone gives one gift</div></div>${CHEV}</button></div>`;
+  if (!s) return `<div class="list tiles"><button class="row" data-act="santa">${tile('gift', '#FF3B30')}<div class="grow"><div>Start a Secret Santa</div><div class="sub">Draw names so everyone gives one gift</div></div>${CHEV}</button></div>`;
   const to = s.pairs?.[me], who = to && member(to);
-  return `<div class="card santa">
-    <div class="santa-top">${tile('gift', '#FF3B30')}<div class="grow"><b>${esc(s.title)}</b>
-      <div class="sub">${s.budget ? `Budget ${esc(s.budget)} · ` : ''}Exchange ${fmt(s.date, { month: 'short', day: 'numeric' })} · ${Object.keys(s.pairs || {}).length} people</div></div>
-      ${s.by === me ? `<button class="ibtn" data-act="santa" data-id="${s.id}" aria-label="Edit Secret Santa">${ic('more')}</button>` : ''}</div>
-    ${who ? `<button class="row santa-to" data-act="person" data-id="${to}">${avatar(who, 44)}<div class="grow"><div class="sub">You’re getting a gift for</div><div class="title">${esc(who.name)}</div></div><span class="val">Wishlist</span>${CHEV}</button>`
-      : `<p class="sub" style="margin-top:10px">You weren’t in the draw. Ask ${esc(firstName(member(s.by).name))} to draw names again.</p>`}
+  return `<div class="hero santa" style="--c:#E0352B">
+    <div class="hero-top"><span class="pill">${s.budget ? `${esc(s.budget)} · ` : ''}${fmt(s.date, { month: 'short', day: 'numeric' })} · ${Object.keys(s.pairs || {}).length} people</span>
+      ${s.by === me ? `<button class="pill btnpill" data-act="santa" data-id="${s.id}">Edit</button>` : ''}</div>
+    ${s.title && s.title !== 'Secret Santa' ? `<div class="hero-sub">${esc(s.title)}</div>` : ''}
+    ${who ? `<button class="santa-to" data-act="person" data-id="${to}">${avatar(who, 40)}<div class="grow"><div class="hero-label">You’re getting a gift for</div><div class="hero-title">${esc(firstName(who.name))}</div></div>${ic('chevR')}</button>`
+      : `<p class="hero-label">You weren’t in the draw. Ask ${esc(firstName(member(s.by).name))} to draw names again.</p>`}
   </div>`;
 }
 
 function wishlistsView() {
   const mine = wishes(me), fr = friends();
   return page('Wishlists', `
-    ${santaCard()}
-    <div class="h2">My Lists</div>
-    ${mine.length ? wishGroups(mine) + '<p class="foot">Friends can claim items so nobody buys the same thing. You won’t see what’s been claimed.</p>'
-      : empty('gift', 'No Items Yet', 'Add things you’d like for birthdays, Christmas, Secret Santa and more.', '<button class="link" data-act="editWish">Add Item</button>')}
-    <div class="h2">Friends</div>
-    ${fr.length ? `<div class="list people">${fr.map(f => {
+    ${section('Secret Santa', santaCard())}
+    ${section('My Lists', mine.length ? wishGroups(mine) + '<p class="foot">Friends can claim items so nobody buys the same thing. You won’t see what’s been claimed.</p>'
+      : empty('gift', 'No Items Yet', 'Add things you’d like for birthdays, Christmas, Secret Santa and more.', '<button class="link" data-act="editWish">Add Item</button>'),
+      '<button data-act="editWish">Add</button>')}
+    ${section('Friends', fr.length ? `<div class="list people">${fr.map(f => {
       const n = wishes(f.id).length, b = f.birthday && daysToBirthday(f.birthday);
       return `<button class="row" data-act="person" data-id="${f.id}">${avatar(f)}
         <div class="grow"><div>${esc(f.name)}</div><div class="sub">${n} item${n === 1 ? '' : 's'}${f.birthday && b <= 30 ? ` · Birthday ${b === 0 ? 'today' : `in ${b} days`}` : ''}</div></div>${CHEV}</button>`;
-    }).join('')}</div>` : empty('people', 'No Friends Yet', 'Invite friends to see their wishlists.', '<button class="link" data-act="share">Invite Friends</button>')}`,
-    plusBtn('editWish', 'Add item'));
+    }).join('')}</div>` : empty('people', 'No Friends Yet', 'Invite friends to see their wishlists.', '<button class="link" data-act="share">Invite Friends</button>'))}`,
+    plusBtn('editWish', 'Add item'), '', `${mine.length} item${mine.length === 1 ? '' : 's'} on your list`);
 }
 
 function personView(id) {
@@ -440,48 +441,36 @@ function personView(id) {
     <div class="profile-head">${avatar(f, 84)}<h1>${esc(f.name)}</h1>
       ${f.birthday ? `<div class="sub">${b === 0 ? 'Birthday today' : `Birthday ${bdayText(f.birthday)} · in ${b} days`}</div>` : ''}</div>
     <div class="h2">This Week</div>
-    <div class="card week">${days.map(d => { const s = slotsOf(id, d); return `<div class="wk ${s.length ? 'on' : ''}"><small>${fmt(d, { weekday: 'narrow' })}</small><b>${parse(d).getDate()}</b><span>${s.length ? (isAllDay(s) ? 'All day' : fmtMin(s[0][0]).replace(':00', '')) : '–'}</span></div>`; }).join('')}</div>
+    <div class="week">${days.map(d => { const s = slotsOf(id, d); return `<div class="wk ${s.length ? 'on' : ''}"><small>${fmt(d, { weekday: 'narrow' })}</small><b>${parse(d).getDate()}</b><span>${s.length ? (isAllDay(s) ? 'All day' : fmtMin(s[0][0]).replace(':00', '')) : '–'}</span></div>`; }).join('')}</div>
     <div class="h2">Wishlist</div>
     ${ws.length ? wishGroups(ws) + `<p class="foot">${esc(firstName(f.name))} can’t see which items are claimed.</p>` : empty('gift', 'No Items', `${esc(firstName(f.name))} hasn’t added anything yet.`)}`;
 }
 
-function eventCard(e) {
-  const rs = rsvps(e.id), going = rs.filter(r => r.answer === 'yes').map(r => member(r.member)), maybe = rs.filter(r => r.answer === 'maybe').length;
-  const n = photosIn('album:' + e.id).length;
-  return `<div class="card">
-    <button class="ev-top" data-act="plan" data-id="${e.id}">${dateTile(e.date, true)}
-      <div class="grow"><div class="ev-t">${esc(e.title)}</div><div class="sub">${rel(e.date)}${e.time ? ' · ' + fmtTime(e.time) : ''}</div>${e.place ? `<div class="sub ellipsis">${esc(e.place)}</div>` : ''}</div>${CHEV}</button>
-    ${e.note ? `<p class="ev-note">${esc(e.note)}</p>` : ''}
-    <div class="ev-going">${stack(going)}<span class="sub">${going.length} going${maybe ? `, ${maybe} maybe` : ''}</span></div>
-    ${seg('rsvp', [['yes', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t Go']], items.get(`${e.id}:${me}`)?.data.answer, { event: e.id })}
-    <button class="ev-photos" data-act="plan" data-id="${e.id}">${ic('route')}<span class="grow">Itinerary</span><span class="val">${stopsOf(e.id).length ? `${stopsOf(e.id).length} stop${stopsOf(e.id).length > 1 ? 's' : ''}` : 'Add stops'}</span>${CHEV}</button>
-    <button class="ev-photos" data-act="album" data-id="album:${e.id}">${ic('photo')}<span class="grow">Shared Album</span><span class="val">${n ? `${n} photo${n > 1 ? 's' : ''}` : 'Add photos'}</span>${CHEV}</button>
-  </div>`;
-}
-
 function hangoutsView() {
-  const up = upcoming(), past = events().filter(e => e.date < today()).reverse().slice(0, 8);
+  const up = upcoming(), past = events().filter(e => e.date < today()).reverse().slice(0, 8), sugg = suggestions(nextDays(14));
   return page('Plans', `
-    ${up.length ? up.map(eventCard).join('') : empty('people', 'No Plans', 'Plan something and your friends can RSVP.', '<button class="link" data-act="newEvent">New Plan</button>')}
-    ${past.length ? `<div class="h2">Past</div><div class="list tiles">${past.map(e => `<button class="row" data-act="album" data-id="album:${e.id}">${dateTile(e.date)}
-      <div class="grow"><div>${esc(e.title)}</div><div class="sub">${photosIn('album:' + e.id).length} photos</div></div>${CHEV}</button>`).join('')}</div>` : ''}`,
-    plusBtn('newEvent', 'New plan'));
+    ${up.length ? `<div class="stackv">${up.map(planCard).join('')}</div>` : empty('people', 'No Plans', 'Plan something and your friends can RSVP.', '<button class="link" data-act="newEvent">New Plan</button>')}
+    ${sugg.length ? section('Ideas', suggRail(sugg) + '<p class="foot">Times when most of your circle is free.</p>') : ''}
+    ${past.length ? section('Past', `<div class="list tiles">${past.map(e => planRow(e, `${photosIn('album:' + e.id).length} photos`)).join('')}</div>`) : ''}`,
+    plusBtn('newEvent', 'New plan'), '', up.length ? `${up.length} upcoming` : '');
 }
 
 function planView(id) {
   const e = items.get(id)?.kind === 'event' ? { ...items.get(id).data, id } : null;
   if (!e) return navBack('Plan') + empty('people', 'Plan Deleted', 'This plan no longer exists.');
-  const st = stopsOf(id), rs = rsvps(id), going = rs.filter(r => r.answer === 'yes').map(r => member(r.member)), n = photosIn('album:' + id).length;
+  const st = stopsOf(id), g = going(id), n = photosIn('album:' + id).length;
   return `${navBack(esc(e.title), e.by === me ? `<button class="tbtn glass" data-act="editEvent" data-id="${id}">Edit</button>` : '')}
-    <div class="eyebrow">${fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' })}${e.time ? ' · ' + fmtTime(e.time) : ''}</div>
-    <h1 class="large">${esc(e.title)}</h1>
-    ${e.note ? `<p class="plan-note">${esc(e.note)}</p>` : ''}
-    <div class="card">
-      <div class="ev-going" style="margin-top:0">${stack(going)}<span class="sub">${going.length ? `${names(going)} ${going.length === 1 ? 'is' : 'are'} going` : 'Nobody has said they’re going yet'}</span></div>
-      ${seg('rsvp', [['yes', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t Go']], items.get(`${id}:${me}`)?.data.answer, { event: id })}
+    <div class="band" style="--c:${hue(id)}">
+      <div class="eyebrow">${fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' })}${e.time ? ' · ' + fmtTime(e.time) : ''}</div>
+      <h1 class="large">${esc(e.title)}</h1>
+      ${e.place ? `<a class="hero-place" href="${mapsUrl(e.place)}" target="_blank" rel="noopener noreferrer">${ic('pin')}<span class="ellipsis">${esc(e.place)}</span></a>` : ''}
+      ${e.note ? `<p class="band-note">${esc(e.note)}</p>` : ''}
     </div>
-    <div class="h2">Itinerary <button data-act="addStop" data-id="${id}">Add Stop</button></div>
-    ${st.length ? `<div class="card itin">${st.map((s, i) => {
+    ${section('Are You Going?', `<div class="pad">
+      ${seg('rsvp', [['yes', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t Go']], items.get(`${id}:${me}`)?.data.answer, { event: id })}
+      <div class="ev-going">${stack(g)}<span class="sub">${g.length ? `${names(g)} ${g.length === 1 ? 'is' : 'are'} going` : 'Nobody has said they’re going yet'}</span></div></div>`)}
+    <section class="sec"><div class="h2">Itinerary ${st.length ? `<button data-act="addStop" data-id="${id}">Add Stop</button>` : ''}</div>
+    ${st.length ? `<div class="itin">${st.map((s, i) => {
       const prev = st[i - 1];
       return `${prev?.place && s.place ? `<a class="leg" href="${dirUrl(prev.place, s.place)}" target="_blank" rel="noopener noreferrer">${ic('route')}<span>Directions from ${esc(prev.place)}</span></a>` : ''}
       <div class="stop">
@@ -491,7 +480,8 @@ function planView(id) {
       </div>`;
     }).join('')}</div><p class="foot">Anyone in the circle can add or change stops. Tap a stop to edit it.</p>`
       : empty('route', 'No Stops Yet', 'Add where you’ll meet, where you’re going next and what you’ll do there.', `<button class="link" data-act="addStop" data-id="${id}">Add First Stop</button>`)}
-    <div class="list" style="margin-top:16px"><button class="row" data-act="album" data-id="album:${id}">${tile('photo', '#FF9500')}<div class="grow">Shared Album</div><span class="val">${n || 'Add photos'}</span>${CHEV}</button></div>`;
+    </section>
+    ${section('Photos', `<div class="list tiles"><button class="row" data-act="album" data-id="album:${id}">${tile('photo', '#FF9500')}<div class="grow">Shared Album</div><span class="val">${n ? `${n} photo${n > 1 ? 's' : ''}` : 'Add photos'}</span>${CHEV}</button></div>`)}`;
 }
 
 function stopSheet({ id, event }) {
@@ -499,7 +489,7 @@ function stopSheet({ id, event }) {
   openSheet({
     title: id ? 'Edit Stop' : 'New Stop', done: id ? 'Save' : 'Add',
     body: `<div class="list">${field('What', 'title', s.title, 'text', 'Coffee, Meet up, Karaoke…', true)}${field('Time', 'time', s.time || (!id && !last ? e.time : ''), 'time')}</div>
-    <div class="list" style="margin-top:20px">${field('Place', 'place', s.place, 'text', 'Name or address')}${field('Notes', 'note', s.note, 'text', 'Book a table, bring cash…')}</div>
+    <div class="list">${field('Place', 'place', s.place, 'text', 'Name or address')}${field('Notes', 'note', s.note, 'text', 'Book a table, bring cash…')}</div>
     <p class="foot">Add a place to get directions from the previous stop in Apple Maps.</p>
     ${id ? `<button type="button" class="btn red" data-act="delStop" data-id="${id}">Delete Stop</button>` : ''}`,
     onDone: v => put('stop', id || uid(), { ...s, ...v, event, by: s.by || me, created: s.created || new Date().toISOString() }),
@@ -518,15 +508,14 @@ function albumsView() {
     .sort((a, b) => b.last.localeCompare(a.last));
   return page('Albums', list.length ? `<div class="albums">${list.map(a => `<button class="album" data-act="album" data-id="${a.id}">
       <span class="cover">${a.ps.length ? `<img src="${photoSrc(a.ps.at(-1))}" alt="" loading="lazy">` : big('photo')}</span>
-      <b class="ellipsis">${esc(a.title)}</b><span class="sub">${a.ps.length}</span></button>`).join('')}</div>`
+      <b class="ellipsis">${esc(a.title)}</b><span class="sub">${a.ps.length} photo${a.ps.length === 1 ? '' : 's'}</span></button>`).join('')}</div>`
     : empty('photo', 'No Albums', 'Make an album or add photos to a plan to share them with your circle.', '<button class="link" data-act="newAlbum">New Album</button>'),
-    plusBtn('newAlbum', 'New album'));
+    plusBtn('newAlbum', 'New album'), '', list.length ? `${list.length} album${list.length === 1 ? '' : 's'}` : '');
 }
 function albumView(id) {
   const a = albumMeta(id), ps = photosIn(id);
   return `${navBack(esc(a.title), plusBtn('addPhotos', 'Add photos', id))}
-    <h1 class="large">${esc(a.title)}</h1>
-    <div class="sub" style="padding:0 20px 14px">${ps.length} photo${ps.length === 1 ? '' : 's'}${a.event ? ' · ' + fmt(items.get(a.event)?.data.date || today(), { month: 'long', day: 'numeric' }) : ''}</div>
+    <div class="head"><div class="eyebrow">${ps.length} photo${ps.length === 1 ? '' : 's'}${a.event ? ' · ' + fmt(items.get(a.event)?.data.date || today(), { month: 'long', day: 'numeric' }) : ''}</div><h1 class="large">${esc(a.title)}</h1></div>
     ${ps.length ? `<div class="pgrid">${ps.map((p, i) => `<button data-act="viewPhoto" data-id="${id}" data-i="${i}" aria-label="Photo ${i + 1}"><img src="${photoSrc(p)}" alt="" loading="lazy"></button>`).join('')}</div>`
       : empty('photo', 'No Photos', 'Add photos so everyone in the circle can see and save them.', `<button class="link" data-act="addPhotos" data-id="${id}">Add Photos</button>`)}`;
 }
@@ -534,10 +523,10 @@ function albumView(id) {
 function settingsView() {
   const p = member(me), t = localStorage.getItem('circle:theme') || 'system';
   const set = Object.keys(profile?.weekly || {}).filter(d => profile.weekly[d]?.length).length;
-  return `${navBack('Settings')}<h1 class="large">Settings</h1>
+  return `${navBack('Settings')}<div class="head"><div class="eyebrow">${circles.length} circle${circles.length === 1 ? '' : 's'}</div><h1 class="large">Settings</h1></div>
     <div class="list inset"><button class="row prof" data-act="profile">${avatar(p, 56)}<div class="grow"><div class="title">${esc(p.name)}</div><div class="sub">Name, Photo, Birthday</div></div>${CHEV}</button></div>
     <div class="sec-h">Appearance</div>
-    <div class="card">${seg('theme', [['system', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], t)}</div>
+    <div class="pad">${seg('theme', [['system', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], t)}</div>
     <div class="sec-h">Availability</div>
     <div class="list inset">
       <button class="row" data-act="week">${tile('clock', '#007AFF')}<div class="grow">Usual Week</div><span class="val">${set ? `${set} day${set > 1 ? 's' : ''}` : 'Not set'}</span>${CHEV}</button>
@@ -553,7 +542,7 @@ function settingsView() {
       ${tintRow('share', 'Invite Friends…')}
     </div>
     <p class="foot">${cloud ? 'Synced with your circles.' : 'Data is stored on this device only. Add Supabase keys in config.js to sync with friends.'}</p>
-    <div class="list inset" style="margin-top:24px"><button class="row" data-act="leave" style="color:var(--red)">Leave ${esc(circleName())}</button></div>`;
+    <div class="list inset gap"><button class="row danger" data-act="leave">Leave ${esc(circleName())}</button></div>`;
 }
 
 const PUSH = { person: personView, album: albumView, settings: settingsView, plan: planView };
@@ -652,7 +641,7 @@ function editWish({ id } = {}) {
       ${field('Item', 'title', w.title, 'text', 'Required', true)}
       ${select('For', 'occasion', OCCASIONS, w.occasion || 'any')}
     </div>
-    <div class="list" style="margin-top:20px">
+    <div class="list">
       ${field('Price', 'price', w.price, 'text', 'Optional')}
       ${field('Link', 'url', w.url, 'url', 'https://', false, 'inputmode="url" autocapitalize="off" autocorrect="off"')}
       ${field('Notes', 'note', w.note, 'text', 'Size, color…')}
@@ -672,8 +661,8 @@ function editEvent({ id, date, time, title } = {}) {
   openSheet({
     title: id ? 'Edit Plan' : 'New Plan', done: id ? 'Save' : 'Add',
     body: `<div class="list">${field('Title', 'title', e.title, 'text', 'Required', true)}${field('Location', 'place', e.place, 'text', 'Optional')}</div>
-    <div class="list" style="margin-top:20px">${field('Date', 'date', e.date, 'date', '', true)}${field('Time', 'time', e.time, 'time')}</div>
-    <div class="list" style="margin-top:20px">${field('Notes', 'note', e.note, 'text', 'Optional')}</div>
+    <div class="list">${field('Date', 'date', e.date, 'date', '', true)}${field('Time', 'time', e.time, 'time')}</div>
+    <div class="list">${field('Notes', 'note', e.note, 'text', 'Optional')}</div>
     ${id ? '' : `<p class="foot">${free} of ${ms.length} people are free on ${fmt(e.date, { month: 'long', day: 'numeric' })}.</p>`}
     ${id ? `<button type="button" class="btn red" data-act="delEvent" data-id="${id}">Delete Plan</button>` : ''}`,
     onDone: v => {
@@ -694,7 +683,7 @@ function editAvail(date) {
   const custom = slots.find(s => !Object.values(PRESETS).some(p => p[0] === s[0] && p[1] === s[1]));
   openSheet({
     title: fmt(date, { weekday: 'short', month: 'short', day: 'numeric' }), done: 'Save',
-    body: `<div style="padding:4px 16px 0">${radioSeg('mode', [['', 'Usual'], ['free', 'Free'], ['busy', 'Busy']], a.status || '')}</div>
+    body: `<div class="pad">${radioSeg('mode', [['', 'Usual'], ['free', 'Free'], ['busy', 'Busy']], a.status || '')}</div>
     <p class="foot mode-usual">${esc(availText(me, date).replace(' · usual', ''))} — from your usual week.</p>
     <div class="times">
       <div class="sec-h">When are you free?</div>
@@ -727,10 +716,10 @@ function editWeek() {
   const on = (d, k) => (w[d] || []).some(s => s[0] <= PRESETS[k][0] && s[1] >= PRESETS[k][1]);
   openSheet({
     title: 'Usual Week', done: 'Save',
-    body: `<p class="foot" style="padding-top:0">When are you usually free? Days you set on the calendar override this.</p>
-    <div class="list" style="margin-top:12px">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="row"><div class="grow">${WD[d]}</div>
+    body: `<p class="foot">When are you usually free? Days you set on the calendar override this.</p>
+    <div class="list">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="row"><div class="grow">${WD[d]}</div>
       <div class="chips">${Object.entries(PRESETS).map(([k, p]) => `<label><input type="checkbox" name="w${d}${k}" ${on(d, k) ? 'checked' : ''}><span>${p[2]}</span></label>`).join('')}</div></div>`).join('')}</div>
-    <div class="list" style="margin-top:20px">${tintRow('chat', 'Describe It in Words Instead…')}</div>`,
+    <div class="list">${tintRow('chat', 'Describe It in Words Instead…')}</div>`,
     onDone: v => {
       const weekly = {};
       for (let d = 0; d < 7; d++) { const s = Object.keys(PRESETS).filter(k => v[`w${d}${k}`]).map(k => PRESETS[k].slice(0, 2)); if (s.length) weekly[d] = merge(s); }
@@ -867,7 +856,7 @@ function circlesSheet() {
   openSheet({
     title: 'Circles', hideDone: true,
     body: `<div class="list">${circles.map(c => `<button type="button" class="row" data-act="switchCircle" data-code="${esc(c.code)}">${tile('people', '#5856D6')}<div class="grow">${esc(c.name || (c.code === group ? circleName() : 'My Circle'))}</div>${c.code === group ? `<span class="tick">${ic('check')}</span>` : ''}</button>`).join('')}</div>
-      <div class="list" style="margin-top:20px">${tintRow('newCircle', 'New Circle…')}${tintRow('joinCircle', 'Join a Circle…')}</div>`,
+      <div class="list">${tintRow('newCircle', 'New Circle…')}${tintRow('joinCircle', 'Join a Circle…')}</div>`,
   });
 }
 
@@ -888,7 +877,7 @@ function onboarding(step = 1) {
     : `<form class="ob" id="obform" novalidate>
       <h1>Create Your Profile</h1>
       <p>Friends in your circles will see this.</p>
-      <div class="profile-head" style="margin-top:20px">${avatar({ name: '', color: '#8E8E93' }, 88)}
+      <div class="profile-head">${avatar({ name: '', color: '#8E8E93' }, 88)}
         <div class="photo-btns"><button type="button" class="link" data-act="pickAvatar">Add Photo</button></div><input type="hidden" name="photo"></div>
       <div class="list">${field('Name', 'name', '', 'text', 'Required', true, 'autocomplete="given-name"')}${field('Birthday', 'birthday', '', 'date')}</div>
       <div class="spacer"></div>
