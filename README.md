@@ -29,10 +29,13 @@ Open http://localhost:8080. Without sync it runs in **local mode** (data stays o
 ## Turn on sync (so friends share data)
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. SQL Editor → paste and run [`supabase.sql`](supabase.sql). It also creates the `photos` storage bucket for albums.
-3. Project Settings → API → copy the **Project URL** and **anon public** key into [`config.js`](config.js).
+2. Authentication → Sign In / Providers → turn on **Allow anonymous sign-ins**.
+3. SQL Editor → paste and run [`supabase.sql`](supabase.sql). It creates the tables, the access rules and the `photos` bucket for albums.
+4. Project Settings → API → copy the **Project URL** and **anon public** key into [`config.js`](config.js). Never put the `service_role` key there.
 
-> There are no accounts: anyone with your site and a circle code can join that circle. Good for friends, not for strangers.
+> Nobody makes an account: each phone signs in anonymously in the background. A phone can only read or change a circle after joining it with the circle's 6-character code, so the public key alone can't read anyone's data. Keep circle codes among friends.
+>
+> Changes made without signal are kept on the phone and sent when it's back online. Joining a circle you were already in (a new phone, or Safari vs the Home Screen app) lets you pick your name to get your profile back.
 
 ## Put it on your iPhone
 

@@ -110,20 +110,69 @@ const items = new Map();
 const saveCircles = () => localStorage.setItem('circle:circles', JSON.stringify(circles));
 const saveProfile = () => localStorage.setItem('circle:profile', JSON.stringify(profile));
 
-async function getSb() {
-  return sb ??= (await import('https://esm.sh/@supabase/supabase-js@2')).createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Each phone signs in anonymously (no account, nothing to type). The database only lets a phone
+// read and write circles it has joined, so the public key alone can't read anyone's data.
+let sbReady = null;
+function getSb() {
+  return sbReady ??= (async () => {
+    const c = (await import('https://esm.sh/@supabase/supabase-js@2')).createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const { data } = await c.auth.getSession();
+    if (!data.session) { const { error } = await c.auth.signInAnonymously(); if (error) throw error; }
+    return (sb = c);
+  })().catch(e => { sbReady = null; throw e; });
 }
+// joins this phone to a circle on the server; false if there's no circle with that code
+async function joinRemote(code, create) {
+  const { data, error } = await (await getSb()).rpc('join_circle', { code, make: create });
+  if (error) throw error;
+  return data === true;
+}
+
+// ---------- 3. changes made offline wait here until they reach the server ----------
+const outbox = {
+  get: () => { try { return JSON.parse(localStorage.getItem('circle:outbox')) || {}; } catch { return {}; } },
+  set: o => localStorage.setItem('circle:outbox', JSON.stringify(o)),
+  add(row) { const o = this.get(); o[row.id] = row; this.set(o); },
+};
+let offlineWarned = false;
+async function flush() {
+  if (!cloud) return true;
+  const known = new Set(circles.map(c => c.code)), pending = Object.values(outbox.get()).filter(r => known.has(r.grp));
+  if (!pending.length) { outbox.set({}); return true; }
+  try {
+    const { error } = await (await getSb()).from('items').upsert(pending);
+    if (error && error.code === '42501') { // the server refuses these rows (e.g. a circle you left): drop them so the queue never jams
+      console.warn('dropping refused changes', error); outbox.set({}); return true;
+    }
+    if (error) throw error;
+  } catch (e) { console.warn(e); return false; }
+  const now = outbox.get(); // keep anything changed again while sending
+  pending.forEach(r => { if (now[r.id]?.updated_at === r.updated_at) delete now[r.id]; });
+  outbox.set(now); offlineWarned = false;
+  return true;
+}
+addEventListener('online', () => { if (cloud && group && items.has(me)) load().then(render); });
 async function load() {
   items.clear();
   const legacy = localStorage.getItem('circle:items:' + group);
   if (legacy) { await idb.put(JSON.parse(legacy)); localStorage.removeItem('circle:items:' + group); }
   (await idb.all(group)).forEach(i => items.set(i.id, i));
-  if (cloud) {
+  if (cloud && circles.some(c => c.code === group)) {
     try {
+      await joinRemote(group, false); // re-links this phone if its sign-in was reset
+      await flush();
       const { data, error } = await (await getSb()).from('items').select('*').eq('grp', group);
       if (error) throw error;
       items.clear(); data.forEach(i => items.set(i.id, i)); idb.put(data);
     } catch (e) { toast('Offline — showing saved data'); console.warn(e); }
+    // anything not sent yet still shows, and goes up next time
+    Object.values(outbox.get()).filter(r => r.grp === group).forEach(r => items.set(r.id, r));
+  } else if (cloud) {
+    try {
+      const { data, error } = await (await getSb()).from('items').select('*').eq('grp', group);
+      if (error) throw error;
+      items.clear(); data.forEach(i => items.set(i.id, i)); idb.put(data);
+    } catch (e) { console.warn(e); }
   }
   const c = circles.find(x => x.code === group), n = items.get('circle:' + group)?.data.name;
   if (c && (n || 'My Circle') !== c.name) { c.name = n || 'My Circle'; saveCircles(); }
@@ -140,8 +189,8 @@ async function put(kind, id, data, grp = group) {
   if (grp === group) { items.set(id, row); render(); }
   idb.put([row]);
   if (!cloud) return;
-  const { error } = await (await getSb()).from('items').upsert(row);
-  if (error) toast('Not saved — check your connection');
+  outbox.add(row);
+  if (!(await flush()) && !offlineWarned) { offlineWarned = true; toast('Saved on this phone. It’ll sync when you’re back online.'); }
 }
 const del = id => put('deleted', id, {}); // soft delete: realtime can't filter hard deletes by circle
 
@@ -643,7 +692,23 @@ function openSheet({ title, body, done = 'Done', onDone, hideDone }) {
   sheetDone = onDone;
   document.body.classList.add('sheet-open');
 }
-function closeSheet() { document.activeElement?.blur(); document.body.classList.remove('sheet-open'); }
+function closeSheet() {
+  document.activeElement?.blur(); document.body.classList.remove('sheet-open');
+  if (pickResolve) { const r = pickResolve; pickResolve = null; r(undefined); } // closed without choosing
+}
+// "Is one of these you?" when joining a circle that already has people in it
+let pickResolve = null;
+function whoAreYou(ms) {
+  return new Promise(resolve => {
+    openSheet({
+      title: 'Join Circle', hideDone: true,
+      body: `<p class="lead">Been in this circle before, on another phone or in Safari? Tap your name to keep your profile, wishlist and plans.</p>
+        <div class="list people">${ms.sort((a, b) => a.name.localeCompare(b.name)).map(m => `<button type="button" class="row" data-act="pickMe" data-id="${m.id}">${avatar(m)}<div class="grow">${esc(m.name)}</div>${CHEV}</button>`).join('')}</div>
+        <div class="list">${tintRow('pickMe', 'I’m New Here', 'data-id=""')}</div>`,
+    });
+    pickResolve = resolve;
+  });
+}
 $('#sheet').addEventListener('submit', async e => {
   e.preventDefault();
   const bad = e.target.querySelector(':invalid');
@@ -847,14 +912,27 @@ async function switchCircle(code) {
 }
 async function enterCircle(code, isNew, name) {
   if (circles.some(c => c.code === code)) { await switchCircle(code); return true; }
+  if (cloud) {
+    try { if (!(await joinRemote(code, isNew))) { toast('No circle with that code'); return false; } }
+    catch (e) { console.warn(e); toast('Couldn’t reach Circle. Check your connection.'); return false; }
+  }
   const prev = group;
   group = code; await load();
-  if (!isNew && cloud && !all('member').length) { group = prev; if (prev) await load(); toast('No circle with that code'); return false; }
+  const restore = async () => { group = prev; if (prev) await load(); };
+  if (!isNew && cloud && !all('member').length) { await restore(); toast('No circle with that code'); return false; }
+  // already in this circle on another phone, or in Safari before adding to the Home Screen? pick yourself instead of appearing twice
+  const pick = isNew || !all('member').length ? null : await whoAreYou(all('member'));
+  if (pick === undefined) { await restore(); return false; }
   if (channel) { sb.removeChannel(channel); channel = null; }
-  me = uid();
+  me = pick || uid();
   circles.push({ code, me, name: isNew ? name : items.get('circle:' + code)?.data.name }); saveCircles();
   localStorage.setItem('circle:current', code);
-  await put('member', me, { ...profile });
+  if (pick) { // their saved profile comes back with them
+    const { name: n, color: c, birthday, photo, weekly } = items.get(pick).data;
+    profile = { ...profile, name: n, color: c, birthday: birthday || profile?.birthday || '', photo: photo || profile?.photo || '', weekly: weekly || profile?.weekly || {} };
+    saveProfile();
+  }
+  await put('member', me, { ...(pick ? items.get(pick).data : {}), ...profile });
   if (isNew) await put('circle', 'circle:' + code, { name });
   subscribe(); back(); render();
   return true;
@@ -1195,6 +1273,7 @@ const actions = {
     mine.forEach(p => del(p.id)); setSel(null);
   },
   addCal: d => addToCalendar(d.id),
+  pickMe: d => { const r = pickResolve; pickResolve = null; closeSheet(); r?.(d.id || null); },
   viewPhoto: d => { lb = { list: photosIn(d.id), i: +d.i }; showPhoto(); },
   closePhoto,
   sharePhoto,
@@ -1203,6 +1282,7 @@ const actions = {
   delEvent: d => { if (confirm('Delete this plan for everyone?')) { del(d.id); closeSheet(); back(); } },
   leave: async () => {
     if (!confirm(`Leave ${circleName()} on this device? You can rejoin with the invite code.`)) return;
+    if (cloud) { try { await (await getSb()).from('joins').delete().eq('grp', group); } catch (e) { console.warn(e); } }
     circles = circles.filter(c => c.code !== group); saveCircles();
     if (circles.length) { await switchCircle(circles[0].code); showTab('home', true); }
     else { localStorage.removeItem('circle:current'); location.href = location.pathname; }

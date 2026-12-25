@@ -397,6 +397,11 @@ button.row:active, .wish-main:active { background: var(--fill); transition: none
 .sheet-body .btn { margin: var(--s6) var(--s4) 0; width: calc(100% - 2 * var(--s4)); }
 .sheet-body .foot { padding: var(--s2) 32px 0; }
 .sheet-body .pad + .list { margin-top: var(--s5); }
+.lead { padding: 0 32px var(--s5); font-size: 15px; line-height: 20px; color: var(--label2); text-align: center; }
+.sheet-body > .lead + .list { margin-top: 0; }
+/* sheets can open over onboarding too (choosing yourself when joining) */
+#onboard:not([hidden]) ~ .backdrop { z-index: 31; }
+#onboard:not([hidden]) ~ .sheet { z-index: 32; }
 .sec-h { font-size: 13px; color: var(--label2); text-transform: uppercase; padding: var(--s6) 32px var(--s2); letter-spacing: -.08px; }
 .sheet-body > .sec-h:first-child { padding-top: var(--s2); }
 
