@@ -206,10 +206,22 @@ exception when duplicate_object then null; end $$;
 
 -- Shared photo albums. Files live under <circle id>/<random id>.jpg.
 -- The bucket is public so photos load by link (links are random and only shown to members);
--- only members of a circle can upload in its folder, and nobody can list files.
+-- only members of a circle can upload or see the file list in its folder; people can delete photos they added.
 insert into storage.buckets (id, name, public) values ('photos', 'photos', true) on conflict (id) do nothing;
 drop policy if exists "photos read" on storage.objects;
 drop policy if exists "photos upload" on storage.objects;
 drop policy if exists "photos delete" on storage.objects;
+drop policy if exists "photos list" on storage.objects;
 create policy "photos upload" on storage.objects for insert to authenticated
   with check (bucket_id = 'photos' and is_member((storage.foldername(name))[1]));
+create policy "photos list" on storage.objects for select to authenticated
+  using (bucket_id = 'photos' and is_member((storage.foldername(name))[1]));
+-- the phone that uploaded it, or any phone of the person who added it (photo id = file name)
+create policy "photos delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and is_member((storage.foldername(name))[1]) and (owner_id = auth.uid()::text or exists (
+    select 1 from public.items i where i.grp = (storage.foldername(name))[1] and i.id = split_part(storage.filename(name), '.', 1)
+      and i.kind = 'photo' and i.data->>'by' = public.my_member(i.grp))));
+
+-- a free scheduled job (.github/workflows/keepalive.yml) calls this every few days so the free project isn't paused
+create or replace function ping() returns boolean language sql stable as $$ select true $$;
+grant execute on function ping() to anon, authenticated;
