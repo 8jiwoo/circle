@@ -37,6 +37,8 @@ Open http://localhost:8080. Without sync it runs in **local mode** (data stays o
 >
 > Changes made without signal are kept on the phone and sent when it's back online. Joining a circle you were already in (a new phone, or Safari vs the Home Screen app) lets you pick your name and enter your **profile code** (Settings) to get your profile back; nobody else can take it over.
 >
+> A free scheduled job ([keepalive.yml](.github/workflows/keepalive.yml)) checks in every 3 days so the free Supabase project isn't paused for inactivity. Deleting a photo also deletes its stored file, freeing space.
+>
 > Whoever made a circle can remove people (on their profile page) and change the invite code (Settings), so a leaked code can be shut off.
 
 ## Put it on your iPhone

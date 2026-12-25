@@ -1101,6 +1101,12 @@ async function addPhotos(albumId) {
     } catch (e) { console.warn(e); toast('A photo couldn’t be added'); }
   }
 }
+// the stored file goes too, so deleting frees space; the photo is hidden for everyone either way
+// shortcut: if the file can't be removed (no signal), it stays in storage; a cleanup job would catch those
+async function delPhotos(ps) {
+  if (cloud) try { await (await getSb()).storage.from('photos').remove(ps.map(p => `${group}/${p.id}.jpg`)); } catch (e) { console.warn(e); }
+  ps.forEach(p => del(p.id));
+}
 // blobs are fetched ahead of time so Save can open the share sheet straight from the tap (iOS needs that)
 const blobCache = new Map();
 function warmBlobs(ps) { ps.forEach(p => { if (!p.blob && p.url && !blobCache.has(p.id)) blobCache.set(p.id, fetch(p.url).then(r => r.blob()).catch(() => null)); }); }
@@ -1306,14 +1312,14 @@ const actions = {
     if (!mine.length) return toast('You can only delete photos you added');
     const n = mine.length, extra = picked.length - n;
     if (!confirm(`Delete ${n} photo${n > 1 ? 's' : ''} for everyone?${extra ? ` ${extra} added by friends will be kept.` : ''}`)) return;
-    mine.forEach(p => del(p.id)); setSel(null);
+    delPhotos(mine); setSel(null);
   },
   addCal: d => addToCalendar(d.id),
   pickMe: d => { const r = pickResolve; pickResolve = null; closeSheet(); r?.(d.id || null); },
   viewPhoto: d => { lb = { list: photosIn(d.id), i: +d.i }; showPhoto(); },
   closePhoto,
   sharePhoto,
-  delPhoto: () => { const p = lb.list[lb.i]; if (!confirm('Delete this photo for everyone?')) return; del(p.id); lb.list.splice(lb.i, 1); lb.i = Math.min(lb.i, lb.list.length - 1); showPhoto(); },
+  delPhoto: () => { const p = lb.list[lb.i]; if (!confirm('Delete this photo for everyone?')) return; delPhotos([p]); lb.list.splice(lb.i, 1); lb.i = Math.min(lb.i, lb.list.length - 1); showPhoto(); },
   delWish: d => { if (confirm('Delete this item?')) { del(d.id); closeSheet(); } },
   delEvent: d => { if (confirm('Delete this plan for everyone?')) { del(d.id); closeSheet(); back(); } },
   leave: async () => {
